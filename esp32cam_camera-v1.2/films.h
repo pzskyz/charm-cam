@@ -48,13 +48,13 @@ struct FilmPreset {
 static const FilmPreset FILM_DEFAULTS[] = {
   // id           bri sat con eff wb ae gain res
   { "natural",   {  1,  0,  0,  0, 0,  0, -1, 0 } },
-  { "kodak",     {  1,  2,  1,  6, 0,  0, -1, 0 } },
+  { "kodak",     {  1,  2,  1,  0, 0,  0, -1, 0 } },
   { "ilford",    {  0, -2,  2,  2, 0,  0, -1, 0 } },
   { "velvia",    {  0,  2,  2,  0, 0,  0, -1, 0 } },
-  { "faded",     {  2, -1, -1,  6, 0,  0, -1, 0 } },
+  { "faded",     {  2, -1, -1,  0, 0,  0, -1, 0 } },
   { "cyano",     {  0,  1,  1,  5, 0,  0, -1, 0 } },
   { "redscale",  {  0,  2,  1,  3, 0,  0, -1, 0 } },
-  { "xpro",      { -1,  2,  2,  4, 0,  0, -1, 0 } },
+  { "xpro",      { -1,  2,  2,  0, 0,  0, -1, 0 } },
   // colour
   { "portra",    {  1, -1, -1,  0, 2,  1, -1, 0 } },   // soft, warm, pastel
   { "ektar",     {  0,  2,  1,  0, 2,  0, -1, 0 } },   // punchy, warm

@@ -9,13 +9,13 @@ class FilmInfo {
 
 const factoryFilms = <FilmInfo>[
   FilmInfo('natural', 'Natural', 'True to life, no processing', FilmParams(1, 0, 0, 0, 0, 0, -1)),
-  FilmInfo('kodak', 'Kodak', 'Warm sepia tones', FilmParams(1, 2, 1, 6, 0, 0, -1)),
+  FilmInfo('kodak', 'Kodak', 'Warm golden colour', FilmParams(1, 2, 1, 0, 0, 0, -1)),
   FilmInfo('ilford', 'Ilford', 'True grayscale, high contrast', FilmParams(0, -2, 2, 2, 0, 0, -1)),
   FilmInfo('velvia', 'Velvia', 'Vivid, punchy, saturated', FilmParams(0, 2, 2, 0, 0, 0, -1)),
-  FilmInfo('faded', 'Faded', 'Light, washed sepia look', FilmParams(2, -1, -1, 6, 0, 0, -1)),
+  FilmInfo('faded', 'Faded', 'Light, washed vintage colour', FilmParams(2, -1, -1, 0, 0, 0, -1)),
   FilmInfo('cyano', 'Cyanotype', 'Blueprint blue toning', FilmParams(0, 1, 1, 5, 0, 0, -1)),
   FilmInfo('redscale', 'Redscale', 'Hot reds, expired film look', FilmParams(0, 2, 1, 3, 0, 0, -1)),
-  FilmInfo('xpro', 'X-Pro', 'Cross-process green cast', FilmParams(-1, 2, 2, 4, 0, 0, -1)),
+  FilmInfo('xpro', 'X-Pro', 'Cross-process colour shift', FilmParams(-1, 2, 2, 0, 0, 0, -1)),
   FilmInfo('portra', 'Portra', 'Soft, warm pastels', FilmParams(1, -1, -1, 0, 2, 1, -1)),
   FilmInfo('ektar', 'Ektar', 'Punchy warm colour', FilmParams(0, 2, 1, 0, 2, 0, -1)),
   FilmInfo('fuji', 'Fuji', 'Cool, clean colour', FilmParams(0, 1, 0, 0, 4, 0, -1)),
