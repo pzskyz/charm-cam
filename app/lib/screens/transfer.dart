@@ -70,7 +70,8 @@ class _TransferScreenState extends State<TransferScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.check_circle_outline, size: 64),
             const SizedBox(height: 12),
-            Text('Saved ${c.done - c.failed.length} of ${c.total} photos to the gallery (album "Charm-Cam")',
+            Text('Saved ${c.done - c.failed.length} of ${c.total} photos to the gallery (album "Charm-Cam")'
+                '${c.developed > 0 ? ', ${c.developed} developed' : ''}',
                 key: const Key('done'), textAlign: TextAlign.center),
             if (c.failed.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -101,6 +102,15 @@ class _TransferScreenState extends State<TransferScreen> {
             ),
         ]),
       ),
+      if (c.lookOf != null)
+        SwitchListTile(
+          key: const Key('develop'),
+          dense: true,
+          title: const Text('Develop with phone look'),
+          subtitle: const Text('Applies each film\'s colour recipe while saving'),
+          value: c.develop,
+          onChanged: (v) => setState(() => c.develop = v),
+        ),
       Row(children: [
         TextButton(
           onPressed: () => setState(() => selected.addAll(c.rolls.map((r) => r.dir))),

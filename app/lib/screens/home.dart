@@ -3,6 +3,7 @@ import '../link/camera_link.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
+import '../look/look_store.dart';
 import '../look/samples.dart';
 import 'presets.dart';
 import 'transfer.dart';
@@ -10,7 +11,8 @@ import 'transfer.dart';
 typedef TransferFactory = TransferController Function(CameraLink link);
 
 class HomeScreen extends StatelessWidget {
-  HomeScreen({super.key, required this.link, required this.transferFactory});
+  HomeScreen({super.key, required this.link, required this.transferFactory, required this.looks});
+  final LookStore looks;
   final CameraLink link;
   final library = SampleLibrary();
   final TransferFactory transferFactory;
@@ -29,7 +31,7 @@ class HomeScreen extends StatelessWidget {
               ),
           ]),
           body: switch (link.state) {
-            LinkState.connected => _Connected(link: link, transferFactory: transferFactory, library: library),
+            LinkState.connected => _Connected(link: link, transferFactory: transferFactory, library: library, looks: looks),
             LinkState.connecting => const Center(child: CircularProgressIndicator()),
             LinkState.disconnected => _Disconnected(link: link),
           },
@@ -81,7 +83,8 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks});
+  final LookStore looks;
   final CameraLink link;
   final SampleLibrary library;
   final TransferFactory transferFactory;
@@ -132,7 +135,10 @@ class _Connected extends StatelessWidget {
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
-      FilmStrip(
+      ListenableBuilder(
+        listenable: looks,
+        builder: (_, _) => FilmStrip(
+        looks: looks.custom,
         library: library,
         sample: samples.first,
         films: link.films,
@@ -140,14 +146,14 @@ class _Connected extends StatelessWidget {
         selectedId: s.film.isEmpty ? null : s.film,
         enabled: !s.digital,
         onTap: (id) => link.command('film:$id'),
-      ),
+      )),
       const SizedBox(height: 16),
       OutlinedButton.icon(
         key: const Key('edit-presets'),
         icon: const Icon(Icons.tune),
         label: const Text('Edit film presets'),
         onPressed: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => PresetsScreen(link: link, library: library))),
+            .push(MaterialPageRoute<void>(builder: (_) => PresetsScreen(link: link, library: library, looks: looks))),
       ),
       const SizedBox(height: 8),
       _TransferTile(link: link, factory: transferFactory),

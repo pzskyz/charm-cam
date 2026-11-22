@@ -4,13 +4,14 @@ import '../link/camera_link.dart';
 import '../look/develop_editor.dart';
 import '../look/film_look.dart';
 import '../look/film_strip.dart';
-import '../look/looks_data.dart';
+import '../look/look_store.dart';
 import '../look/look_view.dart';
 import '../look/samples.dart';
 import '../protocol.dart';
 
 class PresetsScreen extends StatefulWidget {
-  const PresetsScreen({super.key, required this.link, required this.library});
+  const PresetsScreen({super.key, required this.link, required this.library, required this.looks});
+  final LookStore looks;
   final CameraLink link;
   final SampleLibrary library;
 
@@ -22,8 +23,8 @@ class _PresetsScreenState extends State<PresetsScreen> {
   late List<FilmParams> draft = List.of(widget.link.presets);
   late String selected = widget.link.films.isEmpty ? '' : widget.link.films.first;
   Sample sample = samples.first;
-  final looks = <String, FilmLook>{}; // phone-side develop overrides (per film id)
-  FilmLook get look => looks[selected] ?? lookFor(selected);
+  LookStore get looks => widget.looks;
+  FilmLook get look => looks.lookOf(selected);
   bool saving = false;
 
   int get index => widget.link.films.indexOf(selected);
@@ -95,7 +96,7 @@ class _PresetsScreenState extends State<PresetsScreen> {
           presets: draft,
           selectedId: selected,
           keyPrefix: 'preset-',
-          looks: looks,
+          looks: looks.custom,
           edited: edited,
           onTap: (id) => setState(() => selected = id),
         ),
@@ -121,7 +122,22 @@ class _PresetsScreenState extends State<PresetsScreen> {
             padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Text('Phone develop (applied when photos are downloaded)', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
-          DevelopEditor(look: look, onChanged: (l) => setState(() => looks[selected] = l)),
+          DevelopEditor(look: look, onChanged: (l) {
+            looks.set(selected, l);
+            setState(() {});
+          }),
+          if (looks.isCustom(selected))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const Key('reset-look'),
+                onPressed: () {
+                  looks.reset(selected);
+                  setState(() {});
+                },
+                child: const Text('Reset phone look'),
+              ),
+            ),
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(

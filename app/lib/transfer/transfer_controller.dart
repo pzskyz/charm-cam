@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../link/camera_link.dart';
+import '../look/develop.dart';
+import '../look/film_look.dart';
 import 'photo_saver.dart';
 import 'photo_source.dart';
 import 'wifi_joiner.dart';
@@ -14,12 +16,20 @@ class TransferController extends ChangeNotifier {
     required this.joiner,
     required this.saver,
     required this.sourceFactory,
+    this.lookOf,
   });
 
   final CameraLink link;
   final WifiJoiner joiner;
   final PhotoSaver saver;
   final PhotoSource Function() sourceFactory;
+
+  /// Develop recipe for a film id; null = save photos untouched.
+  final FilmLook Function(String film)? lookOf;
+
+  /// User switch: apply the phone look while downloading.
+  bool develop = true;
+  int developed = 0;
 
   TransferPhase phase = TransferPhase.idle;
   String? error;
@@ -58,6 +68,7 @@ class TransferController extends ChangeNotifier {
     final src = _src;
     if (src == null || phase != TransferPhase.ready) return;
     failed.clear();
+    developed = 0;
     done = 0;
     total = 0;
     _set(TransferPhase.downloading);
@@ -72,7 +83,17 @@ class TransferController extends ChangeNotifier {
         try {
           final bytes = await src.fetch(p);
           final base = p.name.replaceAll(RegExp(r'\.jpe?g$', caseSensitive: false), '');
-          await saver.save(bytes, p.dir.isEmpty ? base : '${p.dir}_$base');
+          var out = bytes;
+          final film = _filmOf(p.dir);
+          if (develop && lookOf != null && film != null) {
+            // An undecodable photo is saved as it came, never lost.
+            final d = await developJpeg(bytes, lookOf!(film));
+            if (d != null) {
+              out = d;
+              developed++;
+            }
+          }
+          await saver.save(out, p.dir.isEmpty ? base : '${p.dir}_$base');
         } catch (e) {
           failed.add('${p.dir}/${p.name}: $e');
         }
@@ -83,6 +104,12 @@ class TransferController extends ChangeNotifier {
     } catch (e) {
       _set(TransferPhase.failed, err: e.toString());
     }
+  }
+
+  /// 'r01_ilford' -> 'ilford'; loose digital photos have no film.
+  static String? _filmOf(String dir) {
+    final i = dir.indexOf('_');
+    return dir.isEmpty || i < 0 ? null : dir.substring(i + 1);
   }
 
   /// Leaves the hotspot and tells the camera to switch it off.

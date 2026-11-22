@@ -37,6 +37,7 @@ dependencies:
   flutter_reactive_ble: ^5.4.2
   gal: ^2.3.3
   image: ^4.13.1
+  shared_preferences: ^2.5.5
 
 dev_dependencies:
   flutter_test:
