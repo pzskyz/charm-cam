@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'link/ble_camera.dart';
 import 'link/camera_link.dart';
 import 'link/mock_camera.dart';
 import 'screens/home.dart';
 
-void main() => runApp(CharmCamApp(link: MockCameraLink()));
+// flutter run --dart-define=MOCK=true  -> simulated camera, no hardware needed
+const _useMock = bool.fromEnvironment('MOCK');
+
+void main() => runApp(CharmCamApp(link: _useMock ? MockCameraLink() : BleCameraLink()));
 
 class CharmCamApp extends StatelessWidget {
   const CharmCamApp({super.key, required this.link});

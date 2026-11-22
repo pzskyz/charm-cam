@@ -46,6 +46,13 @@ class _Disconnected extends StatelessWidget {
               'First time: hold the camera\'s Wi-Fi button for 6 s to open the pairing window, then connect.',
               textAlign: TextAlign.center,
             ),
+            if (link.lastError != null) ...[
+              const SizedBox(height: 12),
+              Text(link.lastError!,
+                  key: const Key('connect-error'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
             const SizedBox(height: 24),
             FilledButton.icon(
               key: const Key('connect'),

@@ -17,6 +17,9 @@ abstract class CameraLink extends ChangeNotifier {
   List<String> get films;
   List<FilmParams> get presets;
 
+  /// Why the last connect attempt failed, if it did.
+  String? get lastError => null;
+
   Future<void> connect();
   Future<void> disconnect();
 

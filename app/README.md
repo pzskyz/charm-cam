@@ -1,16 +1,14 @@
-# charm_cam_app
+# Charm-Cam app (Android first)
 
-A new Flutter project.
+Flutter app for the camera's BLE protocol (`../docs/ble-protocol.md`).
 
-## Getting Started
+    flutter run                        # real camera over BLE
+    flutter run --dart-define=MOCK=true  # simulated camera, no hardware
 
-This project is a starting point for a Flutter application.
+- `lib/protocol.dart` – UUIDs, status JSON, preset wire format
+- `lib/link/camera_link.dart` – transport-independent interface used by the UI
+- `lib/link/ble_camera.dart` – real BLE transport (flutter_reactive_ble); **not yet tested on hardware**
+- `lib/link/mock_camera.dart` – firmware simulator used for UI work and tests
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+First connection: hold the camera's Wi-Fi button 6 s (pairing window), then Connect;
+Android shows the pairing dialog on the first read.
