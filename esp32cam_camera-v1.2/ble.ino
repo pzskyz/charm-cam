@@ -24,13 +24,13 @@
 #define BLE_PRESETS_UUID "7f1d0005-6e3c-4a5b-9a64-0c8a1f3d2e10"   // read/write: 4 x int8 per film
 #define BLE_WIFI_UUID    "7f1d0006-6e3c-4a5b-9a64-0c8a1f3d2e10"   // read: JSON {"ssid","pass"}
 
-#define BLE_MSG_MAX 64
-static_assert(FILM_COUNT * 4 <= BLE_MSG_MAX, "preset table must fit one queue message");
+#define BLE_MSG_MAX 256
+static_assert(FILM_COUNT * 8 <= BLE_MSG_MAX, "preset table must fit one queue message");
 
 enum BleMsgKind : uint8_t { BLE_MSG_CMD = 0, BLE_MSG_PRESETS = 1 };
 struct BleMsg {
   uint8_t kind;
-  uint8_t len;
+  uint16_t len;
   uint8_t data[BLE_MSG_MAX];
 };
 
@@ -52,7 +52,7 @@ static volatile int           bleKnownBonds  = 0;     // bonds we know about (le
 static String        bleLastResult = "ok";
 static String        bleLastStatus;
 static String        bleLastWifi;
-static int8_t        bleLastPresets[FILM_COUNT * 4];
+static int8_t        bleLastPresets[FILM_COUNT * 8];
 static bool          blePresetsPublished = false;
 static unsigned long bleLastTick = 0;
 
@@ -98,7 +98,7 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
     m.kind = (c == blePresetChr) ? BLE_MSG_PRESETS : BLE_MSG_CMD;
     size_t n = v.size();
     if (n > BLE_MSG_MAX) n = BLE_MSG_MAX;
-    m.len = (uint8_t)n;
+    m.len = (uint16_t)n;
     memcpy(m.data, v.data(), n);
     xQueueSend(bleQueue, &m, 0);   // dropped if the queue is full
   }
@@ -109,7 +109,7 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
 static void bleBuildStatus(String& out) {
   char b[200];
   snprintf(b, sizeof(b),
-    "{\"v\":1,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
+    "{\"v\":2,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
     "\"flash\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"res\":\"%s\"}",
     digitalMode ? DEFAULT_FILM_ID : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
@@ -163,11 +163,13 @@ static void blePublishPresets() {
 static ActionResult bleApplyPresets(const uint8_t* d, size_t n) {
   if (n != sizeof(filmParams)) return ACT_BAD;
   for (int i = 0; i < FILM_COUNT; i++) {
-    int8_t bri = (int8_t)d[i * 4], sat = (int8_t)d[i * 4 + 1];
-    int8_t con = (int8_t)d[i * 4 + 2], eff = (int8_t)d[i * 4 + 3];
-    if (bri < -2 || bri > 2 || sat < -2 || sat > 2 || con < -2 || con > 2 || eff < 0 || eff > 6) return ACT_BAD;
+    const int8_t* p = (const int8_t*)d + i * 8;
+    int8_t bri = p[0], sat = p[1], con = p[2], eff = p[3], wb = p[4], ae = p[5], gain = p[6];
+    if (bri < -2 || bri > 2 || sat < -2 || sat > 2 || con < -2 || con > 2 ||
+        eff < 0 || eff > 6 || wb < 0 || wb > 4 || ae < -2 || ae > 2 || gain < -1 || gain > 6) return ACT_BAD;
   }
   memcpy(filmParams, d, sizeof(filmParams));
+  for (int i = 0; i < FILM_COUNT; i++) filmParams[i].reserved = 0;
   saveFilmParams();
   applyCurrentFilmLook();
   LOG.println("BLE: film presets updated");
@@ -292,7 +294,7 @@ void bleLoop() {
       r = bleApplyPresets(m.data, m.len);
     } else {
       String cmd;
-      for (uint8_t i = 0; i < m.len; i++) cmd += (char)m.data[i];
+      for (uint16_t i = 0; i < m.len; i++) cmd += (char)m.data[i];
       cmd.trim();
       r = bleRunCommand(cmd);
     }

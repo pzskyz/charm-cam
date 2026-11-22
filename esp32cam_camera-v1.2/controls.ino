@@ -43,7 +43,7 @@ ActionResult actionSetFilm(const String& id) {
     return ACT_BLOCKED;
   }
   LOG.printf("Film -> %s\n", FILM_DEFAULTS[idx].id);
-  blinkStatusWarning(idx + 1, 80, 140);
+  blinkStatusWarning((idx % 4) + 1, 80, 140);   // 1-4 blinks (film number modulo 4)
   startRoll(FILM_DEFAULTS[idx].id);            // applies look + signals
   return ACT_OK;
 }

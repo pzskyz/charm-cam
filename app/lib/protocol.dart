@@ -66,7 +66,7 @@ class CamStatus {
   }
 
   String toJson() => jsonEncode({
-        'v': 1,
+        'v': 2,
         'film': film,
         'mode': digital ? 'digital' : 'analog',
         'fr': frames,
@@ -105,17 +105,39 @@ class CamStatus {
       );
 }
 
+const wbNames = ['Auto', 'Sunny', 'Cloudy (warm)', 'Office', 'Home (cool)'];
+
+/// Bytes per film in the Presets characteristic (protocol v2).
+const presetStride = 8;
+
 /// ISP parameters of one film (what the OV2640 applies before JPEG).
 class FilmParams {
   final int brightness, saturation, contrast, effect;
-  const FilmParams(this.brightness, this.saturation, this.contrast, this.effect);
 
-  static bool valid(int b, int s, int c, int e) =>
-      b >= -2 && b <= 2 && s >= -2 && s <= 2 && c >= -2 && c <= 2 && e >= 0 && e <= 6;
+  /// White balance preset 0..4 (auto, sunny, cloudy, office, home).
+  final int wb;
 
-  FilmParams copyWith({int? brightness, int? saturation, int? contrast, int? effect}) =>
+  /// Exposure compensation -2..2.
+  final int ae;
+
+  /// AGC gain ceiling 0..6, or -1 = sensor default.
+  final int gain;
+
+  const FilmParams(this.brightness, this.saturation, this.contrast, this.effect,
+      [this.wb = 0, this.ae = 0, this.gain = -1]);
+
+  static bool valid(FilmParams f) =>
+      f.brightness >= -2 && f.brightness <= 2 &&
+      f.saturation >= -2 && f.saturation <= 2 &&
+      f.contrast >= -2 && f.contrast <= 2 &&
+      f.effect >= 0 && f.effect <= 6 &&
+      f.wb >= 0 && f.wb <= 4 &&
+      f.ae >= -2 && f.ae <= 2 &&
+      f.gain >= -1 && f.gain <= 6;
+
+  FilmParams copyWith({int? brightness, int? saturation, int? contrast, int? effect, int? wb, int? ae, int? gain}) =>
       FilmParams(brightness ?? this.brightness, saturation ?? this.saturation,
-          contrast ?? this.contrast, effect ?? this.effect);
+          contrast ?? this.contrast, effect ?? this.effect, wb ?? this.wb, ae ?? this.ae, gain ?? this.gain);
 
   @override
   bool operator ==(Object other) =>
@@ -123,20 +145,28 @@ class FilmParams {
       other.brightness == brightness &&
       other.saturation == saturation &&
       other.contrast == contrast &&
-      other.effect == effect;
+      other.effect == effect &&
+      other.wb == wb &&
+      other.ae == ae &&
+      other.gain == gain;
   @override
-  int get hashCode => Object.hash(brightness, saturation, contrast, effect);
+  int get hashCode => Object.hash(brightness, saturation, contrast, effect, wb, ae, gain);
 }
 
-/// Presets characteristic: 4 × int8 per film, in Films order.
+/// Presets characteristic: [presetStride] × int8 per film, in Films order:
+/// brightness, saturation, contrast, effect, wb, ae, gain, reserved(0).
 Uint8List encodePresets(List<FilmParams> p) {
-  final out = Uint8List(p.length * 4);
+  final out = Uint8List(p.length * presetStride);
   final v = ByteData.sublistView(out);
   for (var i = 0; i < p.length; i++) {
-    v.setInt8(i * 4, p[i].brightness);
-    v.setInt8(i * 4 + 1, p[i].saturation);
-    v.setInt8(i * 4 + 2, p[i].contrast);
-    v.setInt8(i * 4 + 3, p[i].effect);
+    final o = i * presetStride;
+    v.setInt8(o, p[i].brightness);
+    v.setInt8(o + 1, p[i].saturation);
+    v.setInt8(o + 2, p[i].contrast);
+    v.setInt8(o + 3, p[i].effect);
+    v.setInt8(o + 4, p[i].wb);
+    v.setInt8(o + 5, p[i].ae);
+    v.setInt8(o + 6, p[i].gain);
   }
   return out;
 }
@@ -144,8 +174,9 @@ Uint8List encodePresets(List<FilmParams> p) {
 List<FilmParams> decodePresets(List<int> bytes) {
   final v = ByteData.sublistView(Uint8List.fromList(bytes));
   return [
-    for (var i = 0; i + 3 < bytes.length; i += 4)
-      FilmParams(v.getInt8(i), v.getInt8(i + 1), v.getInt8(i + 2), v.getInt8(i + 3))
+    for (var o = 0; o + presetStride <= bytes.length; o += presetStride)
+      FilmParams(v.getInt8(o), v.getInt8(o + 1), v.getInt8(o + 2), v.getInt8(o + 3),
+          v.getInt8(o + 4), v.getInt8(o + 5), v.getInt8(o + 6))
   ];
 }
 

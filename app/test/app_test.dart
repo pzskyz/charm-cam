@@ -1,6 +1,7 @@
 import 'package:charm_cam_app/link/camera_link.dart';
 import 'package:charm_cam_app/link/mock_camera.dart';
 import 'package:charm_cam_app/main.dart';
+import 'package:charm_cam_app/films_data.dart';
 import 'package:charm_cam_app/protocol.dart';
 import 'package:charm_cam_app/transfer/photo_saver.dart';
 import 'package:charm_cam_app/transfer/photo_source.dart';
@@ -41,8 +42,18 @@ void main() {
   });
 
   test('presets wire format round-trip, negatives survive', () {
-    const p = [FilmParams(-2, 2, -1, 6), FilmParams(0, 0, 0, 0)];
-    expect(decodePresets(encodePresets(p)), p);
+    const p = [FilmParams(-2, 2, -1, 6, 4, -2, 6), FilmParams(0, 0, 0, 0, 0, 0, -1)];
+    final bytes = encodePresets(p);
+    expect(bytes.length, 2 * presetStride);
+    expect(decodePresets(bytes), p);
+  });
+
+  test('film table: 24 films, all valid, unique ids', () {
+    expect(factoryFilms.length, 24);
+    expect(factoryFilms.map((f) => f.id).toSet().length, 24);
+    expect(factoryFilms.every((f) => FilmParams.valid(f.factory)), isTrue);
+    expect(factoryFilms.every((f) => f.name.isNotEmpty), isTrue);
+    expect(encodePresets([for (final f in factoryFilms) f.factory]).length, 24 * 8);
   });
 
   test('mock follows firmware rules', () async {
@@ -104,7 +115,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('error')), findsOneWidget);
 
-    await t.ensureVisible(find.byKey(const Key('edit-presets')));
+    await t.scrollUntilVisible(find.byKey(const Key('edit-presets')), 300);
     await t.tap(find.byKey(const Key('edit-presets')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('preset-natural')));

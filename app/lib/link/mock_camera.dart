@@ -1,18 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
+import '../films_data.dart';
 import '../protocol.dart';
 import 'camera_link.dart';
-
-const _factory = <String, FilmParams>{
-  'natural': FilmParams(1, 0, 0, 0),
-  'kodak': FilmParams(1, 2, 1, 6),
-  'ilford': FilmParams(0, -2, 2, 2),
-  'velvia': FilmParams(0, 2, 2, 0),
-  'faded': FilmParams(2, -1, -1, 6),
-  'cyano': FilmParams(0, 1, 1, 5),
-  'redscale': FilmParams(0, 2, 1, 3),
-  'xpro': FilmParams(-1, 2, 2, 4),
-};
 
 /// Simulates the firmware (ble.ino + controls.ino) closely enough to build
 /// the UI without a board. Rules mirror actionXxx() in controls.ino.
@@ -22,7 +12,7 @@ class MockCameraLink extends CameraLink {
   final Duration latency;
   LinkState _state = LinkState.disconnected;
   CamStatus _status = const CamStatus(bonds: 1);
-  late List<FilmParams> _presets = _factory.values.toList();
+  late List<FilmParams> _presets = [for (final f in factoryFilms) f.factory];
   Timer? _wifiTimer;
   bool _wifiPassIssued = false;
   int _passCounter = 0;
@@ -32,7 +22,7 @@ class MockCameraLink extends CameraLink {
   @override
   CamStatus get status => _status;
   @override
-  List<String> get films => _factory.keys.toList();
+  List<String> get films => [for (final f in factoryFilms) f.id];
   @override
   List<FilmParams> get presets => List.unmodifiable(_presets);
 
@@ -114,7 +104,7 @@ class MockCameraLink extends CameraLink {
         _status = s.copyWith(wifi: false);
         return CmdResult.ok;
       case 'presets:reset':
-        _presets = _factory.values.toList();
+        _presets = [for (final f in factoryFilms) f.factory];
         return CmdResult.ok;
       case 'pair:clear':
         _status = s.copyWith(bonds: 0);
@@ -134,8 +124,8 @@ class MockCameraLink extends CameraLink {
     await Future<void>.delayed(latency);
     // Round-trip through the wire format, like the real firmware validates it.
     final bytes = encodePresets(p);
-    final ok = bytes.length == films.length * 4 &&
-        decodePresets(bytes).every((f) => FilmParams.valid(f.brightness, f.saturation, f.contrast, f.effect));
+    final ok = bytes.length == films.length * presetStride &&
+        decodePresets(bytes).every(FilmParams.valid);
     if (ok) {
       _presets = decodePresets(Uint8List.fromList(bytes));
       _set(_status.copyWith(res: CmdResult.ok));

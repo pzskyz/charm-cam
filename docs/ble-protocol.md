@@ -41,7 +41,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 ## Status (JSON)
 
 ```json
-{"v":1,"film":"kodak","mode":"analog","fr":12,"tot":36,"dev":false,
+{"v":2,"film":"kodak","mode":"analog","fr":12,"tot":36,"dev":false,
  "flash":true,"wifi":false,"pair":false,"bonds":1,"res":"ok"}
 ```
 
@@ -81,14 +81,22 @@ the next one.
 
 ## Presets (read / write)
 
-`FILM_COUNT × 4` bytes, one signed byte each, film order as in the Films
-characteristic: `brightness, saturation, contrast, effect`.
+`FILM_COUNT × 8` bytes (24 films = 192 B), one signed byte each, film order as in the Films
+characteristic: `brightness, saturation, contrast, effect, wb, ae, gain, reserved`.
+(Protocol v1 had 4 bytes per film; Status `"v"` is 2 now. Derive the film count from
+the Films characteristic and the stride from `length / count`.)
 
 - brightness / saturation / contrast: −2 … 2
 - effect: 0 none, 1 negative, 2 grayscale, 3 red, 4 green, 5 blue, 6 sepia
+  (the colour effects are monochrome tints)
+- wb: white balance 0 auto, 1 sunny, 2 cloudy (warm), 3 office, 4 home (cool)
+- ae: exposure compensation −2 … 2
+- gain: AGC gain ceiling 0 … 6 (2x … 128x), −1 = sensor default
+- reserved: 0
 
-Write the whole table in one write (invalid values or a wrong length → `bad`,
-nothing is changed). Valid tables are stored in NVS and applied immediately.
+Write the whole table in one write (needs MTU ≥ 195 or a long write; invalid values or a
+wrong length → `bad`, nothing is changed). Valid tables are stored in NVS and applied
+immediately. A table stored by an older firmware layout is discarded at boot (factory defaults).
 
 ## Typical session
 

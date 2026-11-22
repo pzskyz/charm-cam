@@ -2,6 +2,8 @@
 // CAMERA INIT
 // ============================================================
 
+static int camDefaultGain = 2;   // sensor's boot AGC ceiling, used when a film says gain = -1
+
 bool initCamera() {
 #if FEATURE_SIM
   LOG.println("SIM: no camera, using fake frames");
@@ -54,6 +56,7 @@ bool initCamera() {
   s->set_hmirror(s, 0);
   s->set_brightness(s, 1);
   s->set_saturation(s, 0);
+  camDefaultGain = s->status.gainceiling;
 
   LOG.println("Camera initialised OK");
   return true;
@@ -84,6 +87,11 @@ void applyFilmLook(const String& id) {
   s->set_saturation(s, f.saturation);
   s->set_contrast(s, f.contrast);
   s->set_special_effect(s, f.effect);
+  s->set_whitebal(s, 1);
+  s->set_awb_gain(s, 1);
+  s->set_wb_mode(s, f.wb);
+  s->set_ae_level(s, f.ae);
+  s->set_gainceiling(s, (gainceiling_t)(f.gain < 0 ? camDefaultGain : f.gain));
 #endif
   LOG.printf("Film look applied: %s\n", FILM_DEFAULTS[idx].id);
 }
