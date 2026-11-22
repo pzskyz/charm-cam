@@ -1,5 +1,83 @@
 // ============================================================
-// PHYSICAL CONTROLS — shutter button and film/mode button
+// ACTIONS — what the camera can do. Used by the physical buttons
+// (below) and by the BLE command channel (ble.ino), so both give
+// the same results and the same LED feedback.
+// ============================================================
+
+// Capture one frame. Analog mode needs a loaded, unfinished roll.
+ActionResult actionCapture() {
+  if (!digitalMode && rollFilm == "") {
+    blinkStatusWarning(3, 100, 100);   // no film loaded warning
+    return ACT_BLOCKED;
+  }
+  if (!digitalMode && (rollDeveloped || rollFrames >= ROLL_SIZE)) return ACT_BLOCKED;
+  return captureAndSave().length() > 0 ? ACT_OK : ACT_FAIL;
+}
+
+// Develop the current roll and load a fresh one of the same film.
+ActionResult actionDevelop() {
+  if (digitalMode || rollFilm == "" || rollDeveloped || rollFrames == 0) return ACT_BLOCKED;
+  String previousFilm = rollFilm;
+  String rollDirName, developed, error;
+  if (!developCurrentRoll(rollDirName, developed, error)) {
+    LOG.printf("Develop failed: %s\n", error.c_str());
+    return ACT_FAIL;
+  }
+  startRoll(previousFilm);
+  LOG.printf("Developed roll, loaded new %s roll\n", previousFilm.c_str());
+  return ACT_OK;
+}
+
+// Load a new roll of the given film. Refused in digital mode and while a
+// roll is in progress (develop it first).
+// Feedback: red LED blinks N times (N = film number), then the flash LED
+// lights for 1 s (new roll loaded); 3 red blinks if refused.
+ActionResult actionSetFilm(const String& id) {
+  int idx = findFilmIndex(id);
+  if (idx < 0) return ACT_BAD;
+  bool rollInProgress = (rollFilm != "" && !rollDeveloped && rollFrames > 0);
+  if (digitalMode || rollInProgress) {
+    LOG.println(digitalMode ? "Film change refused: digital mode"
+                               : "Film change refused: roll in progress, develop it first");
+    blinkStatusWarning(3, 100, 100);
+    return ACT_BLOCKED;
+  }
+  LOG.printf("Film -> %s\n", FILM_DEFAULTS[idx].id);
+  blinkStatusWarning(idx + 1, 80, 140);
+  startRoll(FILM_DEFAULTS[idx].id);            // applies look + signals
+  return ACT_OK;
+}
+
+ActionResult actionNextFilm() {
+  int cur = findFilmIndex(rollFilm);           // -1 if none loaded
+  return actionSetFilm(FILM_DEFAULTS[(cur + 1) % FILM_COUNT].id);
+}
+
+// Feedback (flash LED): 1 long blink = analog, 2 short blinks = digital.
+ActionResult actionSetMode(bool digital) {
+  if (digital == digitalMode) return ACT_OK;
+  digitalMode = digital;
+  saveAppSettings();
+  applyCurrentFilmLook();
+  LOG.printf("Mode -> %s\n", digitalMode ? "digital" : "analog");
+  if (digitalMode) blinkFlashFast(2, 120, 150);
+  else             blinkFlashFast(1, 500, 0);
+  return ACT_OK;
+}
+
+// Feedback: flash LED blinks = enabled, red status LED blinks = disabled.
+ActionResult actionSetFlash(bool on) {
+  if (on == flashEnabled) return ACT_OK;
+  flashEnabled = on;
+  saveAppSettings();
+  LOG.printf("Flash %s\n", flashEnabled ? "enabled" : "disabled");
+  if (flashEnabled) blinkFlashFast(1, 150, 0);
+  else              blinkStatusWarning(1, 150, 0);
+  return ACT_OK;
+}
+
+// ============================================================
+// PHYSICAL CONTROLS
 // ============================================================
 
 // ---- Shutter (GPIO13) ----------------------------------------
@@ -9,94 +87,67 @@
 //           digital -> capture (a long press still takes a photo)
 
 static void shutterShort() {
-  Serial.println("Shutter pressed!");
-  if (!digitalMode && rollFilm == "") {
-    blinkStatusWarning(3, 100, 100);   // no film loaded warning
-  } else {
-    captureAndSave();
-  }
+  LOG.println("Shutter pressed!");
+  actionCapture();
 }
 
 static void shutterLong() {
   if (digitalMode) { shutterShort(); return; }
 
-  Serial.println("Long press detected!");
+  LOG.println("Long press detected!");
   if (rollFilm == "") {
     // No roll loaded — load a random one
     String pick = FILM_DEFAULTS[esp_random() % FILM_COUNT].id;
     startRoll(pick);
-    Serial.printf("Long press: no roll loaded, started random %s roll\n", pick.c_str());
-  } else if (!rollDeveloped && rollFrames > 0) {
-    String previousFilm = rollFilm;
-    String rollDirName, developed, error;
-    if (developCurrentRoll(rollDirName, developed, error)) {
-      startRoll(previousFilm);
-      Serial.printf("Long press: developed roll, loaded new %s roll\n", previousFilm.c_str());
-    } else {
-      Serial.printf("Long press develop failed: %s\n", error.c_str());
-      blinkStatusWarning(3, 100, 100);
-    }
-  } else {
-    // Nothing to develop — warn with LED
-    blinkStatusWarning(3, 100, 100);
+    LOG.printf("Long press: no roll loaded, started random %s roll\n", pick.c_str());
+  } else if (actionDevelop() != ACT_OK) {
+    blinkStatusWarning(3, 100, 100);           // nothing to develop / failed
   }
 }
 
 // ---- Film / mode button (GPIO12) -----------------------------
-//   short : next film. Blocked in digital mode and while a roll is in
-//           progress (develop it first) -> 3 red blinks.
-//           On success: red LED blinks N times (N = film number),
-//           then the flash LED lights for 1 s (new roll loaded).
-//   long  : toggle analog / digital.
-//           flash LED: 1 long blink = analog, 2 short blinks = digital.
+//   short : next film (see actionSetFilm for the rules)
+//   long  : toggle analog / digital
 
 #if FEATURE_BTN_FILM
-
-static void filmShort() {
-  bool rollInProgress = (rollFilm != "" && !rollDeveloped && rollFrames > 0);
-  if (digitalMode || rollInProgress) {
-    Serial.println(digitalMode ? "Film button: ignored in digital mode"
-                               : "Film button: roll in progress, develop it first");
-    blinkStatusWarning(3, 100, 100);
-    return;
-  }
-  int cur  = findFilmIndex(rollFilm);          // -1 if none loaded
-  int next = (cur + 1) % FILM_COUNT;
-  Serial.printf("Film button: -> %s\n", FILM_DEFAULTS[next].id);
-  blinkStatusWarning(next + 1, 80, 140);
-  startRoll(FILM_DEFAULTS[next].id);           // applies look + signals
-}
-
-static void filmLong() {
-  digitalMode = !digitalMode;
-  saveAppSettings();
-  applyCurrentFilmLook();
-  Serial.printf("Film button: mode -> %s\n", digitalMode ? "digital" : "analog");
-  if (digitalMode) blinkFlashFast(2, 120, 150);
-  else             blinkFlashFast(1, 500, 0);
-}
-
+static void filmShort() { actionNextFilm(); }
+static void filmLong()  { actionSetMode(!digitalMode); }
 #endif
 
 // ---- Wi-Fi button (GPIO3) ------------------------------------
-//   short : hotspot on / off  (status LED: 2 short blinks = on, 1 long = off)
-//   long  : flash on / off    (flash LED blinks = enabled,
-//                              red status LED blinks = disabled)
+//   short           : hotspot on / off  (2 short red blinks = on, 1 long = off)
+//   hold 2 s, release: flash on / off   (a quick red tick marks the 2 s point)
+//   hold 6 s (BLE)  : open the BLE pairing window (5 fast red blinks)
 
 #if FEATURE_BTN_WIFI
+static void wifiBtnShort() { wifiToggle(); }
+static void wifiBtnLong()  { actionSetFlash(!flashEnabled); }
 
-static void wifiBtnShort() {
-  wifiToggle();
+static void pollWifiButton(unsigned long now) {
+#if FEATURE_BLE
+  const unsigned long vlong = BLE_PAIR_HOLD_MS;
+#else
+  const unsigned long vlong = 0;
+#endif
+  ButtonEvent e = pollButton(wifiBtn, now, vlong);
+  if (e == BTN_SHORT)      wifiBtnShort();
+  else if (e == BTN_LONG)  wifiBtnLong();
+#if FEATURE_BLE
+  else if (e == BTN_VLONG) blePairOpen();
+#endif
+
+  // Cue when the hold reaches the "long" threshold: release now for flash,
+  // keep holding for BLE pairing.
+#if FEATURE_BLE
+  static bool cueGiven = false;
+  if (wifiBtn.downAt == 0) {
+    cueGiven = false;
+  } else if (!cueGiven && now - wifiBtn.downAt >= LONG_PRESS_MS) {
+    cueGiven = true;
+    blinkStatusWarning(1, 40, 0);
+  }
+#endif
 }
-
-static void wifiBtnLong() {
-  flashEnabled = !flashEnabled;
-  saveAppSettings();
-  Serial.printf("Flash %s\n", flashEnabled ? "enabled" : "disabled");
-  if (flashEnabled) blinkFlashFast(1, 150, 0);
-  else              blinkStatusWarning(1, 150, 0);
-}
-
 #endif
 
 // ---- Polling -------------------------------------------------
@@ -126,9 +177,7 @@ void pollControls() {
 #endif
 
 #if FEATURE_BTN_WIFI
-  e = pollButton(wifiBtn, now);
-  if (e == BTN_SHORT)     wifiBtnShort();
-  else if (e == BTN_LONG) wifiBtnLong();
+  pollWifiButton(now);
 #endif
 }
 

@@ -31,11 +31,12 @@
 #define FILM_BTN_PIN       GPIO_NUM_12
 
 // Wi-Fi button: tact switch between WIFI_BTN_PIN and GND.
-//   short press : turn the Wi-Fi hotspot on / off
-//   long press  : toggle the flash on / off
-// GPIO3 is the UART0 RX pin: when this button is fitted the serial monitor
-// can no longer receive input (log output on TX still works). Do not hold
-// the button while flashing over USB-serial.
+//   short press            : turn the Wi-Fi hotspot on / off
+//   hold 2 s, then release : toggle the flash on / off
+//   hold BLE_PAIR_HOLD_MS  : open the BLE pairing window (if FEATURE_BLE)
+// GPIO3 is the UART0 RX pin. The firmware only writes logs (see log.h) and
+// never reads serial input, so the pin is free; the serial monitor just
+// cannot send anything. Do not hold the button while flashing over USB-serial.
 #ifndef FEATURE_BTN_WIFI
 #define FEATURE_BTN_WIFI   1
 #endif
@@ -63,6 +64,31 @@
 #define FEATURE_MDNS 1
 #endif
 #define MDNS_HOSTNAME "charmcam"
+
+// ------------------------------------------------------------
+// BLUETOOTH LE (control channel for the phone app)
+// Pair once, then the app can read status, change film / mode / flash,
+// edit the film presets, trigger the shutter and ask the camera to start
+// its Wi-Fi hotspot with a one-time password. See docs/ble-protocol.md.
+//
+// New phones can only bond while the pairing window is open: hold the
+// Wi-Fi button for BLE_PAIR_HOLD_MS (release at 2 s = flash toggle instead).
+// ------------------------------------------------------------
+#ifndef FEATURE_BLE
+#define FEATURE_BLE 1
+#endif
+#define BLE_DEVICE_NAME     "Charm-Cam"
+#define BLE_PAIR_HOLD_MS    6000UL     // Wi-Fi button hold that opens the pairing window
+#define BLE_PAIR_WINDOW_MS  60000UL    // how long new bonds are accepted
+#ifndef BLE_PAIR_AT_BOOT
+#define BLE_PAIR_AT_BOOT    0          // 1 = open the pairing window at every boot (development)
+#endif
+#define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
+
+// 1 = text log on UART0 TX (GPIO1) at 115200 baud, 0 = silent (see log.h)
+#ifndef DEBUG_LOG
+#define DEBUG_LOG 1
+#endif
 
 // Camera model: AI-THINKER
 #define PWDN_GPIO_NUM    32

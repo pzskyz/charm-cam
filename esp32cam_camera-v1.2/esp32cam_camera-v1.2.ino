@@ -14,6 +14,9 @@
  *   buttons.h        — Short/long press detection
  *   controls.ino     — Shutter, film/mode and Wi-Fi button actions
  *   wifi.ino         — On-demand hotspot, captive portal, mDNS, idle timeout
+ *   ble.ino          — BLE control channel (NimBLE): status, commands, presets
+ *   actions.h        — Shared action results (buttons + BLE)
+ *   log.h            — LOG: UART0 TX logging without HardwareSerial (saves IRAM)
  *   camera.ino       — OV2640 camera init, film look
  *   storage.ino      — SD card, file ops, roll logic, capture
  *   handlers.ino     — HTTP request handlers & route registration
@@ -27,12 +30,17 @@
 #include "WebServer.h"
 #include <DNSServer.h>
 #include <ESPmDNS.h>
-#include <Preferences.h>
 #include <Update.h>
+#include <Preferences.h>
 
 #include "config.h"
+#if FEATURE_BLE
+#include <NimBLEDevice.h>   // after config.h: FEATURE_BLE must be known
+#endif
 #include "films.h"
 #include "buttons.h"
+#include "actions.h"
+#include "log.h"
 #include "html_main.h"
 #include "html_ota.h"
 
@@ -75,10 +83,22 @@ String captureAndSave();
 void wifiStart();
 void wifiStop();
 void wifiToggle();
+void wifiStartRandom();
 void wifiLoop();
 void touchWifi();
 
+// ble.ino
+void blePairOpen();
+void bleInit();
+void bleLoop();
+
 // controls.ino
+ActionResult actionCapture();
+ActionResult actionDevelop();
+ActionResult actionSetFilm(const String& id);
+ActionResult actionNextFilm();
+ActionResult actionSetMode(bool digital);
+ActionResult actionSetFlash(bool on);
 void initControls();
 void pollControls();
 void prepareForRestart();
@@ -97,6 +117,7 @@ int  photoCount       = 0;   // photos in /photos (display only)
 int  digitalSeq       = 0;   // highest digital_N index used
 bool sdCardOK         = false;
 bool wifiOn           = false;   // hotspot + web server running
+String wifiPassNow     = "";      // password of the running hotspot
 
 // Buttons (active LOW)
 Button shutterBtn = { (uint8_t)SHUTTER_BTN_PIN, 0, false };
@@ -133,53 +154,56 @@ void setup() {
   digitalWrite(STATUS_LED_PIN, HIGH);
   blinkStep(1, 250, 250);  // setup entered
 
-  Serial.begin(115200);
-  delay(500);
-  Serial.println("\n\nCharm-Cam starting...");
-  // After Serial.begin(): the Wi-Fi button shares GPIO3 with UART0 RX, so its
-  // pull-up must be (re)configured once the UART has claimed the pin.
+  delay(500);              // LOG goes out through the ROM console: no begin() needed
+  LOG.println("\n\nCharm-Cam starting...");
   initControls();
   blinkStep(2);            // serial ready
 
   // Load persisted settings
   loadAppSettings();
   loadFilmParams();
-  Serial.printf("Mode: %s | AP: %s\n", digitalMode ? "digital" : "analog", apSsid.c_str());
+  LOG.printf("Mode: %s | AP: %s\n", digitalMode ? "digital" : "analog", apSsid.c_str());
 
   // Wi-Fi is OFF by default (battery). It starts if requested at boot,
   // or if a restart asked for it to come back (settings change, OTA).
-  Serial.println(">> STEP 1: Wi-Fi policy...");
+  LOG.println(">> STEP 1: Wi-Fi policy...");
   bool wifiResume = takeWifiResume();
-  Serial.println(">> STEP 1 OK");
+  LOG.println(">> STEP 1 OK");
   blinkStep(3);            // settings / Wi-Fi policy done
 
   // Camera
-  Serial.println(">> STEP 2: Camera...");
+  LOG.println(">> STEP 2: Camera...");
   if (!initCamera()) {
-    Serial.println("WARNING: Camera init failed — continuing without camera");
+    LOG.println("WARNING: Camera init failed — continuing without camera");
   }
-  Serial.println(">> STEP 2 OK");
+  LOG.println(">> STEP 2 OK");
   blinkStep(4);            // camera init finished
 
   // SD card
-  Serial.println(">> STEP 3: SD...");
+  LOG.println(">> STEP 3: SD...");
   sdCardOK = initSD();
   loadRollState();
   applyCurrentFilmLook();  // restore film look without needing the web UI
-  Serial.println(">> STEP 3 OK");
+  LOG.println(">> STEP 3 OK");
   blinkStep(5);            // SD init finished
 
   // Web server routes (registered once; the listener is started with the hotspot)
-  Serial.println(">> STEP 4: Web routes...");
+  LOG.println(">> STEP 4: Web routes...");
   registerRoutes();
   if (WIFI_START_AT_BOOT || wifiResume) wifiStart();
-  Serial.println(">> STEP 4 OK");
+  LOG.println(">> STEP 4 OK");
   blinkStep(6);            // routes registered
+
+#if FEATURE_BLE
+  LOG.println(">> STEP 5: BLE...");
+  bleInit();
+  LOG.println(">> STEP 5 OK");
+#endif
 
   // Ready signal — 3x flash blink
   blinkFlashFast(3, 80, 80);
 
-  Serial.println(wifiOn ? "Ready. Press shutter button to capture."
+  LOG.println(wifiOn ? "Ready. Press shutter button to capture."
                         : "Ready. Wi-Fi is off — press the Wi-Fi button to start the hotspot.");
 }
 
@@ -188,5 +212,8 @@ void setup() {
 // ============================================================
 void loop() {
   wifiLoop();
+#if FEATURE_BLE
+  bleLoop();
+#endif
   pollControls();
 }

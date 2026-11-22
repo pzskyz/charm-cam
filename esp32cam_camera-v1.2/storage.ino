@@ -5,14 +5,14 @@
 bool initSD() {
   // AI-Thinker uses 1-bit SD_MMC mode to free up GPIO13
   if (!SD_MMC.begin("/sdcard", true)) {
-    Serial.println("SD Card mount failed");
+    LOG.println("SD Card mount failed");
     return false;
   }
   if (SD_MMC.cardType() == CARD_NONE) {
-    Serial.println("No SD card attached");
+    LOG.println("No SD card attached");
     return false;
   }
-  Serial.printf("SD card OK — %lluMB\n", SD_MMC.cardSize() / (1024 * 1024));
+  LOG.printf("SD card OK — %lluMB\n", SD_MMC.cardSize() / (1024 * 1024));
 
   // Count existing photos (for display) and find the highest digital_N
   // index, so new captures never reuse a filename after deletions.
@@ -180,7 +180,7 @@ bool developCurrentRoll(String& rollDirName, String& developedJson, String& erro
   developedJson += "]";
   rollDeveloped = true;
   saveRollState();
-  Serial.printf("Roll #%d developed: %s, %d frames -> /photos/%s\n",
+  LOG.printf("Roll #%d developed: %s, %d frames -> /photos/%s\n",
     rollCount, rollFilm.c_str(), rollFrames, rollDirName.c_str());
   return true;
 }
@@ -234,7 +234,7 @@ String captureAndSave() {
   if (flashEnabled) digitalWrite(LED_FLASH_PIN, LOW);
 
   if (!fb) {
-    Serial.println("Frame capture failed");
+    LOG.println("Frame capture failed");
     return "";
   }
 
@@ -262,9 +262,9 @@ String captureAndSave() {
       file.write(fb->buf, fb->len);
 #endif
       file.close();
-      Serial.printf("Exposed %s (%d bytes)\n", path.c_str(), fb->len);
+      LOG.printf("Exposed %s (%d bytes)\n", path.c_str(), fb->len);
     } else {
-      Serial.println("Failed to open file for writing");
+      LOG.println("Failed to open file for writing");
     }
   }
 

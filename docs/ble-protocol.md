@@ -1,0 +1,107 @@
+# Charm-Cam BLE protocol (v1)
+
+The camera exposes one GATT service. The phone app uses it to read status,
+change film / mode / flash, edit the film presets, trigger the shutter and ask
+the camera to start its Wi-Fi hotspot (photos are transferred over Wi-Fi, not BLE).
+
+Implementation: `esp32cam_camera-v1.2/ble.ino` (NimBLE). Enable with `FEATURE_BLE` in `config.h`.
+
+- Device name: `Charm-Cam` (`BLE_DEVICE_NAME`), advertising the service UUID below.
+- Service UUID: `7f1d0001-6e3c-4a5b-9a64-0c8a1f3d2e10`
+
+| Characteristic | UUID | Properties | Content |
+|---|---|---|---|
+| Status | `7f1d0002-…` | read, notify | JSON, see below |
+| Command | `7f1d0003-…` | write | UTF-8 text command |
+| Films | `7f1d0004-…` | read | `natural,kodak,ilford,...` (film ids in table order) |
+| Presets | `7f1d0005-…` | read, write | 4 × int8 per film, same order as Films |
+| Wi-Fi | `7f1d0006-…` | read | `{"ssid":"…","pass":"…"}` or `{}` |
+
+(`…` = `-6e3c-4a5b-9a64-0c8a1f3d2e10`.)
+
+## Pairing and security
+
+All characteristics require an **encrypted link**; a connection is only trusted
+(its writes are executed, Wi-Fi credentials are published) once it is encrypted
+**and bonded**. Pairing is "just works" (the camera has no display or keypad), so
+the protection against strangers is the **pairing window**:
+
+1. Hold the Wi-Fi button for **6 s**. At 2 s the red LED ticks once (release there
+   to toggle the flash instead); at 6 s it blinks 5 times fast = window open
+   (`BLE_PAIR_WINDOW_MS`, 60 s). Status `"pair":true` while open.
+2. The phone connects and bonds (Android: first read of any characteristic
+   triggers the pairing dialog; iOS likewise). On success the flash LED blinks
+   twice and the window closes (one bond per window).
+3. Later connections of a bonded phone need no button press.
+
+A bond created while the window is closed is deleted again and the peer is
+disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
+`pair:clear` removes all bonds.
+
+## Status (JSON)
+
+```json
+{"v":1,"film":"kodak","mode":"analog","fr":12,"tot":36,"dev":false,
+ "flash":true,"wifi":false,"pair":false,"bonds":1,"res":"ok"}
+```
+
+| Field | Meaning |
+|---|---|
+| `v` | protocol version |
+| `film` | loaded film id (digital mode: `natural`; analog with no roll: empty) |
+| `mode` | `analog` or `digital` |
+| `fr`, `tot` | frames taken / roll size (digital: photo count / 0) |
+| `dev` | current analog roll already developed |
+| `flash`, `wifi`, `pair` | flash enabled, hotspot running, pairing window open |
+| `bonds` | number of stored bonds |
+| `res` | result of the last command: `ok`, `blocked`, `bad`, `fail` |
+
+The camera notifies whenever the JSON changes. **Request MTU 247 or more**: the
+full JSON (~130 bytes) is only notified if it fits in one packet; with a small
+MTU the camera sends the hint `{"u":1}` instead and the app should read the
+characteristic. Always read Status once after connecting.
+
+## Commands (write to Command, UTF-8, ≤ 40 bytes)
+
+| Command | Effect |
+|---|---|
+| `cap` | take a photo (same rules as the shutter button) |
+| `dev` | develop the roll and load a fresh roll of the same film |
+| `film:<id>` / `film:next` | load a new roll; `blocked` in digital mode or while a roll is in progress |
+| `mode:analog` / `mode:digital` | switch mode |
+| `flash:1` / `flash:0` | flash on / off |
+| `wifi:1` | start the hotspot with a **one-time random password**, then read the Wi-Fi characteristic |
+| `wifi:0` | stop the hotspot |
+| `presets:reset` | restore the factory film presets |
+| `pair:clear` | delete all bonds and disconnect clients |
+
+The outcome is reported in the `res` field of the next Status update. Commands
+run on the camera's main loop, so a command that blocks (e.g. `cap`, ~0.5 s) delays
+the next one.
+
+## Presets (read / write)
+
+`FILM_COUNT × 4` bytes, one signed byte each, film order as in the Films
+characteristic: `brightness, saturation, contrast, effect`.
+
+- brightness / saturation / contrast: −2 … 2
+- effect: 0 none, 1 negative, 2 grayscale, 3 red, 4 green, 5 blue, 6 sepia
+
+Write the whole table in one write (invalid values or a wrong length → `bad`,
+nothing is changed). Valid tables are stored in NVS and applied immediately.
+
+## Typical session
+
+1. Scan for service `7f1d0001-…`, connect, request MTU 247, bond (first time only).
+2. Read Films, Presets, Status; subscribe to Status notifications.
+3. Write `film:kodak`, `cap`, … and watch Status.
+4. To fetch photos: write `wifi:1`, read the Wi-Fi characteristic, join that network
+   (Android `WifiNetworkSpecifier`), then use the HTTP API on `http://192.168.4.1`
+   (`/list`, `/photo?name=…&dir=…`). Write `wifi:0` when done (it also switches off
+   by itself after the idle timeout).
+
+## Limits
+
+- No battery level (the ESP32-CAM board cannot measure it).
+- An unbonded stranger can still open a connection while the window is closed (it
+  cannot read or write anything protected and is dropped if it tries to bond).

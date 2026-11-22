@@ -30,17 +30,17 @@ bool initCamera() {
     config.frame_size   = FRAMESIZE_UXGA;
     config.jpeg_quality = 8;
     config.fb_count     = 2;
-    Serial.println("PSRAM found — UXGA mode");
+    LOG.println("PSRAM found — UXGA mode");
   } else {
     config.frame_size   = FRAMESIZE_SVGA;
     config.jpeg_quality = 10;
     config.fb_count     = 1;
-    Serial.println("No PSRAM — SVGA fallback");
+    LOG.println("No PSRAM — SVGA fallback");
   }
 
   esp_err_t err = esp_camera_init(&config);
   if (err != ESP_OK) {
-    Serial.printf("Camera init failed: 0x%x\n", err);
+    LOG.printf("Camera init failed: 0x%x\n", err);
     return false;
   }
 
@@ -51,7 +51,7 @@ bool initCamera() {
   s->set_brightness(s, 1);
   s->set_saturation(s, 0);
 
-  Serial.println("Camera initialised OK");
+  LOG.println("Camera initialised OK");
   return true;
 }
 
@@ -78,7 +78,7 @@ void applyFilmLook(const String& id) {
   s->set_saturation(s, f.saturation);
   s->set_contrast(s, f.contrast);
   s->set_special_effect(s, f.effect);
-  Serial.printf("Film look applied: %s\n", FILM_DEFAULTS[idx].id);
+  LOG.printf("Film look applied: %s\n", FILM_DEFAULTS[idx].id);
 }
 
 // Apply the look that matches the current mode / loaded roll.

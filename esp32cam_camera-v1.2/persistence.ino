@@ -42,7 +42,7 @@ void loadRollState() {
   rollCount     = prefs.getInt("count", 0);
   prefs.end();
   if (rollFilm.length() > 0) {
-    Serial.printf("Restored roll: %s, %d/%d frames, %s (rolls: %d)\n",
+    LOG.printf("Restored roll: %s, %d/%d frames, %s (rolls: %d)\n",
       rollFilm.c_str(), rollFrames, ROLL_SIZE,
       rollDeveloped ? "developed" : "shooting", rollCount);
   }
@@ -66,7 +66,7 @@ void loadFilmParams() {
   size_t n = prefs.getBytesLength("params");
   if (n == sizeof(filmParams)) {
     prefs.getBytes("params", filmParams, sizeof(filmParams));
-    Serial.println("Film presets loaded from NVS");
+    LOG.println("Film presets loaded from NVS");
   }
   prefs.end();
 }

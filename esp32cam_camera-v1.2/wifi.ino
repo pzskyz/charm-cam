@@ -17,15 +17,19 @@ void touchWifi() {
   wifiLastActivity = millis();
 }
 
+// Password in use by the running hotspot: the configured one, or a one-time
+// random one when the app asked for the hotspot over BLE (wifiStartRandom).
 void wifiStart() {
   if (wifiOn) return;
 
+  if (wifiPassNow.length() == 0) wifiPassNow = apPassword;
   WiFi.mode(WIFI_AP);
   WiFi.setTxPower(WIFI_POWER_8_5dBm);  // lower power = less brownout risk
-  bool ok = (apPassword.length() == 0) ? WiFi.softAP(apSsid.c_str())
-                                       : WiFi.softAP(apSsid.c_str(), apPassword.c_str());
+  bool ok = (wifiPassNow.length() == 0) ? WiFi.softAP(apSsid.c_str())
+                                        : WiFi.softAP(apSsid.c_str(), wifiPassNow.c_str());
   if (!ok) {
-    Serial.println("Wi-Fi: softAP failed");
+    LOG.println("Wi-Fi: softAP failed");
+    wifiPassNow = "";
     WiFi.mode(WIFI_OFF);
     blinkStatusWarning(3, 100, 100);
     return;
@@ -44,8 +48,19 @@ void wifiStart() {
   wifiOn           = true;
   wifiLastStations = 0;
   touchWifi();
-  Serial.printf("Wi-Fi ON: %s — http://%s (or http://%s.local)\n",
+  LOG.printf("Wi-Fi ON: %s — http://%s (or http://%s.local)\n",
                 apSsid.c_str(), ip.toString().c_str(), MDNS_HOSTNAME);
+}
+
+// Start the hotspot with a fresh random 12-character password (only the app,
+// which reads it over the bonded BLE link, learns it). No-op if already on.
+void wifiStartRandom() {
+  if (wifiOn) return;
+  static const char alphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";   // no look-alikes
+  String pass;
+  for (int i = 0; i < 12; i++) pass += alphabet[esp_random() % (sizeof(alphabet) - 1)];
+  wifiPassNow = pass;
+  wifiStart();
 }
 
 void wifiStop() {
@@ -60,9 +75,10 @@ void wifiStop() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
   wifiOn = false;
+  wifiPassNow = "";
   heartbeatLedOn = false;
   digitalWrite(STATUS_LED_PIN, HIGH);   // LED off
-  Serial.println("Wi-Fi OFF");
+  LOG.println("Wi-Fi OFF");
 }
 
 // Status LED: Wi-Fi on = 2 short blinks, Wi-Fi off = 1 long blink.
@@ -104,7 +120,7 @@ void wifiLoop() {
 
   unsigned long limit = (stations > 0) ? WIFI_IDLE_TIMEOUT_MS : WIFI_NOCLIENT_TIMEOUT_MS;
   if (now - wifiLastActivity >= limit) {
-    Serial.printf("Wi-Fi idle for %lu s (%d client(s)) — turning off\n",
+    LOG.printf("Wi-Fi idle for %lu s (%d client(s)) — turning off\n",
                   (now - wifiLastActivity) / 1000UL, stations);
     wifiStop();
     blinkStatusWarning(1, 400, 0);

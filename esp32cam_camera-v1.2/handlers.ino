@@ -15,26 +15,26 @@ void handleUpdateUpload() {
   touchWifi();   // a long upload must not hit the idle timeout
 
   if (upload.status == UPLOAD_FILE_START) {
-    Serial.printf("OTA update start: %s\n", upload.filename.c_str());
+    LOG.printf("OTA update start: %s\n", upload.filename.c_str());
     if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
-      Serial.printf("OTA begin failed, error=%d\n", Update.getError());
-      Update.printError(Serial);
+      LOG.printf("OTA begin failed, error=%d\n", Update.getError());
+      Update.printError(LOG);
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-      Serial.printf("OTA write failed, error=%d\n", Update.getError());
-      Update.printError(Serial);
+      LOG.printf("OTA write failed, error=%d\n", Update.getError());
+      Update.printError(LOG);
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (Update.end(true)) {
-      Serial.printf("OTA update success: %u bytes\n", upload.totalSize);
+      LOG.printf("OTA update success: %u bytes\n", upload.totalSize);
     } else {
-      Serial.printf("OTA end failed, error=%d\n", Update.getError());
-      Update.printError(Serial);
+      LOG.printf("OTA end failed, error=%d\n", Update.getError());
+      Update.printError(LOG);
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
     Update.end();
-    Serial.println("OTA update aborted");
+    LOG.println("OTA update aborted");
   }
   delay(0);
 }
@@ -112,7 +112,7 @@ void handleSetRoll() {
   String film = server.arg("film");
   if (findFilmIndex(film) < 0) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"unknown_film\"}"); return; }
   startRoll(film);
-  Serial.printf("Film loaded: %s\n", rollFilm.c_str());
+  LOG.printf("Film loaded: %s\n", rollFilm.c_str());
   server.send(200, "application/json", "{\"ok\":true}");
 }
 

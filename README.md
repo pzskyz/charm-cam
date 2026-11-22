@@ -202,7 +202,8 @@ A second tact switch between **GPIO12 and GND** (no external resistor). Set `FEA
 The Wi-Fi hotspot is **off at power-on** — the radio is the biggest battery drain, and the camera shoots fine without it. A third tact switch between **GPIO3 and GND** controls it:
 
 - **Short press**: hotspot on / off. Status LED: 2 short blinks = on, 1 long blink = off. While the hotspot is on, the red LED gives a short heartbeat every 3 s.
-- **Long press (2 seconds)**: flash on / off. Flash LED blinks = enabled, red LED blinks = disabled.
+- **Hold 2 seconds, then release**: flash on / off. Flash LED blinks = enabled, red LED blinks = disabled. The red LED ticks once when the 2 s point is reached.
+- **Hold 6 seconds** (BLE builds): open the BLE pairing window (5 fast red blinks), see below.
 
 The hotspot turns itself off after **2 minutes with nobody connected**, or **5 minutes without activity** once a phone is connected (an idle open browser tab does not count). Tune `WIFI_NOCLIENT_TIMEOUT_MS` / `WIFI_IDLE_TIMEOUT_MS` in `config.h`.
 
@@ -210,7 +211,17 @@ Once connected, a captive-portal prompt should offer to open the UI; otherwise b
 
 No Wi-Fi button fitted? Set `FEATURE_BTN_WIFI` to `0` and `WIFI_START_AT_BOOT` to `1` to get the old always-on-at-boot behaviour (it still switches off after the idle timeout; changing settings or OTA restarts bring it back automatically).
 
-> GPIO3 is also the serial RX pin: with this button fitted the serial monitor can print but no longer receive. Do not hold the button while flashing over USB-serial.
+> GPIO3 is also the UART RX pin. The firmware only *writes* logs (see "Logging" below) and never reads serial input, so the pin is free. Do not hold the button while flashing over USB-serial.
+
+### Bluetooth LE and the phone app
+
+The camera advertises over BLE (`FEATURE_BLE`, on by default). A paired phone can read the status, switch film / mode / flash, trigger the shutter, **edit the film presets** (stored on the camera, factory defaults in `films.h`) and ask the camera to start its Wi-Fi hotspot with a **one-time random password** that only the paired phone receives. Photos still travel over Wi-Fi.
+
+Pairing is "just works", so new phones can only bond while the **pairing window** is open: hold the Wi-Fi button for 6 s (window stays open 60 s, one bond per window). Full protocol for app developers: [docs/ble-protocol.md](docs/ble-protocol.md).
+
+### Logging and the IRAM limit
+
+With Wi-Fi + camera + SD + BLE the ESP32's IRAM is nearly full (about **2 KB free**). The Arduino `Serial` object links the UART driver (~2.7 KB of IRAM) and made the BLE build fail to link (`iram0_0_seg overflowed`), so the firmware logs through `LOG` (`log.h`): the same text on UART0 TX (GPIO1) at 115200 baud, written via the chip ROM, with no serial *input*. `DEBUG_LOG 0` silences it. Keep this in mind when adding features: anything that pulls in more IRAM-resident driver code (e.g. the RMT-based `neopixelWrite`) may no longer link; prefer bit-banging for a single WS2812 LED.
 
 > GPIO12 is an ESP32 strapping pin. **Do not hold the button while powering on**, and do not add an external pull-up, or the board will not boot.
 
@@ -293,6 +304,12 @@ Download Arduino IDE 2.x from [arduino.cc/en/software](https://www.arduino.cc/en
    ```
    (Multiple URLs go on separate lines.)
 3. **Tools → Board → Boards Manager…** → search **`esp32`** → install **"esp32" by Espressif Systems** (latest stable, 2.x or newer).
+
+### 3b. Install the BLE library
+
+Open **Sketch → Include Library → Manage Libraries…**, search **`NimBLE-Arduino`** (by h2zero) and install version **2.x** (built and tested with 2.5.2). Not needed if you set `FEATURE_BLE` to `0` in `config.h`.
+
+Command line equivalent: `arduino-cli lib install NimBLE-Arduino`.
 
 ### 4. Download the project
 
