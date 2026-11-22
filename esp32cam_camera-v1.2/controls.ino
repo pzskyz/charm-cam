@@ -78,10 +78,34 @@ static void filmLong() {
 
 #endif
 
+// ---- Wi-Fi button (GPIO3) ------------------------------------
+//   short : hotspot on / off  (status LED: 2 short blinks = on, 1 long = off)
+//   long  : flash on / off    (flash LED blinks = enabled,
+//                              red status LED blinks = disabled)
+
+#if FEATURE_BTN_WIFI
+
+static void wifiBtnShort() {
+  wifiToggle();
+}
+
+static void wifiBtnLong() {
+  flashEnabled = !flashEnabled;
+  saveAppSettings();
+  Serial.printf("Flash %s\n", flashEnabled ? "enabled" : "disabled");
+  if (flashEnabled) blinkFlashFast(1, 150, 0);
+  else              blinkStatusWarning(1, 150, 0);
+}
+
+#endif
+
 // ---- Polling -------------------------------------------------
 
 void initControls() {
   pinMode(SHUTTER_BTN_PIN, INPUT_PULLUP);
+#if FEATURE_BTN_WIFI
+  pinMode(WIFI_BTN_PIN, INPUT_PULLUP);
+#endif
 #if FEATURE_BTN_FILM
   // Only now (after boot) enable the pull-up on the strapping pin
   pinMode(FILM_BTN_PIN, INPUT_PULLUP);
@@ -100,11 +124,18 @@ void pollControls() {
   if (e == BTN_SHORT)     filmShort();
   else if (e == BTN_LONG) filmLong();
 #endif
+
+#if FEATURE_BTN_WIFI
+  e = pollButton(wifiBtn, now);
+  if (e == BTN_SHORT)     wifiBtnShort();
+  else if (e == BTN_LONG) wifiBtnLong();
+#endif
 }
 
 // Release the strapping-pin pull-up before a software restart so the
 // bootloader never samples GPIO12 high.
 void prepareForRestart() {
+  if (wifiOn) setWifiResume();   // bring the hotspot back after the reboot
 #if FEATURE_BTN_FILM
   pinMode(FILM_BTN_PIN, INPUT);
 #endif

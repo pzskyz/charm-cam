@@ -12,6 +12,7 @@ void handleUpdatePage() {
 
 void handleUpdateUpload() {
   HTTPUpload& upload = server.upload();
+  touchWifi();   // a long upload must not hit the idle timeout
 
   if (upload.status == UPLOAD_FILE_START) {
     Serial.printf("OTA update start: %s\n", upload.filename.c_str());
@@ -279,6 +280,18 @@ void handleFilter() {
 }
 
 void handleNotFound() {
+#if FEATURE_CAPTIVE_PORTAL
+  // The DNS catch-all sends every hostname here (OS connectivity probes such
+  // as generate_204 / hotspot-detect.html). Redirect anything that is not
+  // addressed to the camera itself to the UI, so the phone offers a sign-in.
+  String host = server.hostHeader();
+  if (host.length() > 0 && host != WiFi.softAPIP().toString()
+      && host != String(MDNS_HOSTNAME) + ".local") {
+    server.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
+    server.send(302, "text/plain", "");
+    return;
+  }
+#endif
   server.send(404, "text/plain", "Not found");
 }
 
@@ -286,23 +299,34 @@ void handleNotFound() {
 // ROUTE REGISTRATION
 // ============================================================
 
+// Every route counts as activity for the Wi-Fi idle timeout (touchWifi),
+// except the periodic status poll: a forgotten open browser tab must not
+// keep the hotspot (and the battery drain) alive forever.
+static void route(const char* uri, WebServer::THandlerFunction fn) {
+  server.on(uri, [fn]() { touchWifi(); fn(); });
+}
+static void route(const char* uri, HTTPMethod method, WebServer::THandlerFunction fn) {
+  server.on(uri, method, [fn]() { touchWifi(); fn(); });
+}
+
 void registerRoutes() {
-  server.on("/",        handleRoot);
-  server.on("/capture", handleCapture);
-  server.on("/list",    handleList);
-  server.on("/photo",   handlePhoto);
-  server.on("/filter",  handleFilter);
-  server.on("/setroll", handleSetRoll);
-  server.on("/develop", handleDevelop);
-  server.on("/status",  handleStatus);
-  server.on("/settings", HTTP_GET, handleSettingsGet);
-  server.on("/settings", HTTP_POST, handleSettingsSave);
-  server.on("/delete", HTTP_POST, handleDelete);
-  server.on("/rename", HTTP_POST, handleRename);
-  server.on("/rolls",   handleRolls);
-  server.on("/update", HTTP_GET, handleUpdatePage);
+  route("/",        handleRoot);
+  route("/capture", handleCapture);
+  route("/list",    handleList);
+  route("/photo",   handlePhoto);
+  route("/filter",  handleFilter);
+  route("/setroll", handleSetRoll);
+  route("/develop", handleDevelop);
+  server.on("/status", handleStatus);   // not counted as activity
+  route("/settings", HTTP_GET, handleSettingsGet);
+  route("/settings", HTTP_POST, handleSettingsSave);
+  route("/delete", HTTP_POST, handleDelete);
+  route("/rename", HTTP_POST, handleRename);
+  route("/rolls",   handleRolls);
+  route("/update", HTTP_GET, handleUpdatePage);
   server.on("/update", HTTP_POST,
     []() {
+      touchWifi();
       bool ok = !Update.hasError();
       server.sendHeader("Connection", "close");
       String msg = ok ? "OK" : ("FAIL: Update error " + String(Update.getError())

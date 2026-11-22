@@ -30,6 +30,40 @@
 #endif
 #define FILM_BTN_PIN       GPIO_NUM_12
 
+// Wi-Fi button: tact switch between WIFI_BTN_PIN and GND.
+//   short press : turn the Wi-Fi hotspot on / off
+//   long press  : toggle the flash on / off
+// GPIO3 is the UART0 RX pin: when this button is fitted the serial monitor
+// can no longer receive input (log output on TX still works). Do not hold
+// the button while flashing over USB-serial.
+#ifndef FEATURE_BTN_WIFI
+#define FEATURE_BTN_WIFI   1
+#endif
+#define WIFI_BTN_PIN       GPIO_NUM_3
+
+// ------------------------------------------------------------
+// WI-FI ON DEMAND
+// The hotspot is OFF at power-on (radio off = most of the battery saving)
+// and is started with the Wi-Fi button. It switches itself off again after
+// a period without HTTP activity.
+// ------------------------------------------------------------
+#ifndef WIFI_START_AT_BOOT
+#define WIFI_START_AT_BOOT       0          // 1 = start the hotspot at boot (use if no Wi-Fi button is fitted)
+#endif
+#define WIFI_IDLE_TIMEOUT_MS     300000UL   // phone connected, but no HTTP request for this long -> off (5 min)
+#define WIFI_NOCLIENT_TIMEOUT_MS 120000UL   // nobody connected at all -> off (2 min)
+
+// Captive portal: DNS answers every name with the camera's IP and unknown
+// hosts are redirected to the UI, so phones offer to "sign in" to the network.
+#ifndef FEATURE_CAPTIVE_PORTAL
+#define FEATURE_CAPTIVE_PORTAL 1
+#endif
+// mDNS name: http://charmcam.local
+#ifndef FEATURE_MDNS
+#define FEATURE_MDNS 1
+#endif
+#define MDNS_HOSTNAME "charmcam"
+
 // Camera model: AI-THINKER
 #define PWDN_GPIO_NUM    32
 #define RESET_GPIO_NUM   -1

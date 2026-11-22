@@ -12,7 +12,8 @@
  *   led.ino          — Status & flash LED helpers
  *   films.h          — Factory film presets (sensor ISP settings)
  *   buttons.h        — Short/long press detection
- *   controls.ino     — Shutter + film/mode button actions
+ *   controls.ino     — Shutter, film/mode and Wi-Fi button actions
+ *   wifi.ino         — On-demand hotspot, captive portal, mDNS, idle timeout
  *   camera.ino       — OV2640 camera init, film look
  *   storage.ino      — SD card, file ops, roll logic, capture
  *   handlers.ino     — HTTP request handlers & route registration
@@ -24,6 +25,8 @@
 #include "SD_MMC.h"
 #include "WiFi.h"
 #include "WebServer.h"
+#include <DNSServer.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <Update.h>
 
@@ -49,6 +52,8 @@ void signalNewRollLoaded();
 void loadFilmParams();
 void saveFilmParams();
 void resetFilmParams();
+void setWifiResume();
+bool takeWifiResume();
 void loadAppSettings();
 void saveAppSettings();
 void saveRollState();
@@ -65,6 +70,13 @@ bool initSD();
 void startRoll(const String& film);
 bool developCurrentRoll(String& rollDirName, String& developedJson, String& error);
 String captureAndSave();
+
+// wifi.ino
+void wifiStart();
+void wifiStop();
+void wifiToggle();
+void wifiLoop();
+void touchWifi();
 
 // controls.ino
 void initControls();
@@ -84,10 +96,13 @@ Preferences prefs;
 int  photoCount       = 0;   // photos in /photos (display only)
 int  digitalSeq       = 0;   // highest digital_N index used
 bool sdCardOK         = false;
-bool wifiConnected    = false;
+bool wifiOn           = false;   // hotspot + web server running
 
 // Buttons (active LOW)
 Button shutterBtn = { (uint8_t)SHUTTER_BTN_PIN, 0, false };
+#if FEATURE_BTN_WIFI
+Button wifiBtn    = { (uint8_t)WIFI_BTN_PIN,    0, false };
+#endif
 #if FEATURE_BTN_FILM
 Button filmBtn    = { (uint8_t)FILM_BTN_PIN,    0, false };
 #endif
@@ -116,13 +131,14 @@ void setup() {
   digitalWrite(LED_FLASH_PIN, LOW);
   pinMode(STATUS_LED_PIN, OUTPUT);
   digitalWrite(STATUS_LED_PIN, HIGH);
-  initControls();
-
   blinkStep(1, 250, 250);  // setup entered
 
   Serial.begin(115200);
   delay(500);
   Serial.println("\n\nCharm-Cam starting...");
+  // After Serial.begin(): the Wi-Fi button shares GPIO3 with UART0 RX, so its
+  // pull-up must be (re)configured once the UART has claimed the pin.
+  initControls();
   blinkStep(2);            // serial ready
 
   // Load persisted settings
@@ -130,17 +146,12 @@ void setup() {
   loadFilmParams();
   Serial.printf("Mode: %s | AP: %s\n", digitalMode ? "digital" : "analog", apSsid.c_str());
 
-  // WiFi AP — start immediately so it's always reachable
-  WiFi.mode(WIFI_AP);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);  // lower power = less brownout risk
-  Serial.println(">> STEP 1: WiFi AP...");
-  if (apPassword.length() == 0) WiFi.softAP(apSsid.c_str());
-  else WiFi.softAP(apSsid.c_str(), apPassword.c_str());
-  IPAddress ip = WiFi.softAPIP();
-  Serial.printf("Hotspot: %s — connect and go to http://%s\n", apSsid.c_str(), ip.toString().c_str());
-  wifiConnected = true;
+  // Wi-Fi is OFF by default (battery). It starts if requested at boot,
+  // or if a restart asked for it to come back (settings change, OTA).
+  Serial.println(">> STEP 1: Wi-Fi policy...");
+  bool wifiResume = takeWifiResume();
   Serial.println(">> STEP 1 OK");
-  blinkStep(3);            // WiFi AP started
+  blinkStep(3);            // settings / Wi-Fi policy done
 
   // Camera
   Serial.println(">> STEP 2: Camera...");
@@ -158,23 +169,24 @@ void setup() {
   Serial.println(">> STEP 3 OK");
   blinkStep(5);            // SD init finished
 
-  // Web server
-  Serial.println(">> STEP 4: Web server...");
+  // Web server routes (registered once; the listener is started with the hotspot)
+  Serial.println(">> STEP 4: Web routes...");
   registerRoutes();
-  server.begin();
+  if (WIFI_START_AT_BOOT || wifiResume) wifiStart();
   Serial.println(">> STEP 4 OK");
-  blinkStep(6);            // web server started
+  blinkStep(6);            // routes registered
 
   // Ready signal — 3x flash blink
   blinkFlashFast(3, 80, 80);
 
-  Serial.println("Ready. Press shutter button to capture.");
+  Serial.println(wifiOn ? "Ready. Press shutter button to capture."
+                        : "Ready. Wi-Fi is off — press the Wi-Fi button to start the hotspot.");
 }
 
 // ============================================================
 // LOOP
 // ============================================================
 void loop() {
-  if (wifiConnected) server.handleClient();
+  wifiLoop();
   pollControls();
 }

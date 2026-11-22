@@ -164,6 +164,7 @@ All case files live in [3D Files/](3D%20Files/) — ready-to-print meshes plus t
 
 - **GPIO13**: shutter button
 - **GPIO12**: film / mode button (optional, `FEATURE_BTN_FILM` in `config.h`)
+- **GPIO3** (UART RX): Wi-Fi / flash button (optional, `FEATURE_BTN_WIFI` in `config.h`)
 - **GPIO4**: flash LED
 - **GPIO33**: red status LED (active LOW)
 
@@ -195,6 +196,21 @@ A second tact switch between **GPIO12 and GND** (no external resistor). Set `FEA
 
 - **Short press**: load the next film (new roll). The red LED blinks N times (N = film number in the list), then the flash LED lights for 1 s. Ignored (3 red blinks) in digital mode or while a roll is in progress — develop it first with a long press on the shutter.
 - **Long press (2 seconds)**: toggle analog / digital mode. Flash LED: 1 long blink = analog, 2 short blinks = digital.
+
+### Wi-Fi button (optional, GPIO3) and Wi-Fi on demand
+
+The Wi-Fi hotspot is **off at power-on** — the radio is the biggest battery drain, and the camera shoots fine without it. A third tact switch between **GPIO3 and GND** controls it:
+
+- **Short press**: hotspot on / off. Status LED: 2 short blinks = on, 1 long blink = off. While the hotspot is on, the red LED gives a short heartbeat every 3 s.
+- **Long press (2 seconds)**: flash on / off. Flash LED blinks = enabled, red LED blinks = disabled.
+
+The hotspot turns itself off after **2 minutes with nobody connected**, or **5 minutes without activity** once a phone is connected (an idle open browser tab does not count). Tune `WIFI_NOCLIENT_TIMEOUT_MS` / `WIFI_IDLE_TIMEOUT_MS` in `config.h`.
+
+Once connected, a captive-portal prompt should offer to open the UI; otherwise browse to `http://192.168.4.1` or `http://charmcam.local` (`FEATURE_CAPTIVE_PORTAL`, `FEATURE_MDNS`).
+
+No Wi-Fi button fitted? Set `FEATURE_BTN_WIFI` to `0` and `WIFI_START_AT_BOOT` to `1` to get the old always-on-at-boot behaviour (it still switches off after the idle timeout; changing settings or OTA restarts bring it back automatically).
+
+> GPIO3 is also the serial RX pin: with this button fitted the serial monitor can print but no longer receive. Do not hold the button while flashing over USB-serial.
 
 > GPIO12 is an ESP32 strapping pin. **Do not hold the button while powering on**, and do not add an external pull-up, or the board will not boot.
 

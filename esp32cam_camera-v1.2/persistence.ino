@@ -76,3 +76,22 @@ void saveFilmParams() {
   prefs.putBytes("params", filmParams, sizeof(filmParams));
   prefs.end();
 }
+
+// ------------------------------------------------------------
+// Wi-Fi resume flag — set just before a software restart so the hotspot
+// comes straight back up (settings change, OTA). Consumed at boot.
+// ------------------------------------------------------------
+
+void setWifiResume() {
+  prefs.begin("cfg", false);
+  prefs.putBool("wresume", true);
+  prefs.end();
+}
+
+bool takeWifiResume() {
+  prefs.begin("cfg", false);
+  bool v = prefs.getBool("wresume", false);
+  if (v) prefs.putBool("wresume", false);
+  prefs.end();
+  return v;
+}
