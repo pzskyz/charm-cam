@@ -76,6 +76,15 @@ ActionResult actionSetFlash(bool on) {
   return ACT_OK;
 }
 
+ActionResult actionSetFlat(bool on) {
+  if (on == flatMode) return ACT_OK;
+  flatMode = on;
+  saveAppSettings();
+  applyCurrentFilmLook();
+  LOG.printf("Flat mode %s\n", flatMode ? "on" : "off");
+  return ACT_OK;
+}
+
 // ============================================================
 // PHYSICAL CONTROLS
 // ============================================================

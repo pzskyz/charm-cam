@@ -73,7 +73,7 @@ class _PresetsScreenState extends State<PresetsScreen> {
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 240),
-              child: LookView(library: widget.library, sample: sample, params: p, look: look),
+              child: LookView(library: widget.library, sample: sample, params: widget.link.status.flat ? flatSensor : p, look: look),
             ),
           ),
         Padding(
@@ -93,7 +93,7 @@ class _PresetsScreenState extends State<PresetsScreen> {
           library: widget.library,
           sample: sample,
           films: films,
-          presets: draft,
+          presets: widget.link.status.flat ? [for (final _ in draft) flatSensor] : draft,
           selectedId: selected,
           keyPrefix: 'preset-',
           looks: looks.custom,

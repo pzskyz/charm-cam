@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../link/camera_link.dart';
+import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
@@ -94,7 +95,7 @@ class _Connected extends StatelessWidget {
     final s = link.status;
     final err = resultText(s.res);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      _StatusCard(s: s),
+      _StatusCard(s: s, link: link),
       if (err.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -132,6 +133,13 @@ class _Connected extends StatelessWidget {
         value: s.flash,
         onChanged: (v) => link.command(v ? 'flash:1' : 'flash:0'),
       ),
+      SwitchListTile(
+        key: const Key('flat'),
+        title: const Text('Flat mode'),
+        subtitle: const Text('Camera sends a soft neutral image; the phone applies the whole look'),
+        value: s.flat,
+        onChanged: (v) => link.command(v ? 'flat:1' : 'flat:0'),
+      ),
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -142,7 +150,7 @@ class _Connected extends StatelessWidget {
         library: library,
         sample: samples.first,
         films: link.films,
-        presets: link.presets,
+        presets: s.flat ? [for (final _ in link.presets) flatSensor] : link.presets,
         selectedId: s.film.isEmpty ? null : s.film,
         enabled: !s.digital,
         onTap: (id) => link.command('film:$id'),
@@ -162,8 +170,33 @@ class _Connected extends StatelessWidget {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.s});
+  const _StatusCard({required this.s, required this.link});
   final CamStatus s;
+  final CameraLink link;
+
+  /// Which film is loaded and whether its sensor preset is still the factory one.
+  ({String name, String preset, String detail}) _film() {
+    final id = s.digital ? 'natural' : s.film;
+    final info = factoryFilms.where((f) => f.id == id).firstOrNull;
+    final i = link.films.indexOf(id);
+    if (info == null || i < 0 || i >= link.presets.length) return (name: id, preset: '', detail: '');
+    final cur = link.presets[i], fac = info.factory;
+    if (cur == fac) return (name: info.name, preset: 'Factory preset', detail: _fmt(cur));
+    final diff = <String>[
+      if (cur.brightness != fac.brightness) 'brightness ${_sg(cur.brightness)}',
+      if (cur.saturation != fac.saturation) 'saturation ${_sg(cur.saturation)}',
+      if (cur.contrast != fac.contrast) 'contrast ${_sg(cur.contrast)}',
+      if (cur.effect != fac.effect) 'effect ${effectNames[cur.effect]}',
+      if (cur.wb != fac.wb) 'WB ${wbNames[cur.wb]}',
+      if (cur.ae != fac.ae) 'AE ${_sg(cur.ae)}',
+      if (cur.gain != fac.gain) 'gain ${cur.gain < 0 ? 'default' : '${2 << cur.gain}x'}',
+    ];
+    return (name: info.name, preset: 'Custom preset', detail: 'Changed: ${diff.join(', ')}');
+  }
+
+  static String _sg(int v) => v > 0 ? '+$v' : '$v';
+  static String _fmt(FilmParams p) =>
+      'B ${_sg(p.brightness)} · S ${_sg(p.saturation)} · C ${_sg(p.contrast)} · ${effectNames[p.effect]} · WB ${wbNames[p.wb]}';
 
   @override
   Widget build(BuildContext context) {
@@ -175,12 +208,20 @@ class _StatusCard extends StatelessWidget {
     } else {
       line = '${s.film} · ${s.frames}/${s.total}${s.developed ? ' · developed' : ''}';
     }
+    final f = _film();
     return Card(
       child: ListTile(
         key: const Key('status'),
         leading: const Icon(Icons.bluetooth_connected),
         title: Text(line),
-        subtitle: Text('Flash ${s.flash ? 'on' : 'off'} · Wi-Fi ${s.wifi ? 'on' : 'off'}'),
+        isThreeLine: true,
+        subtitle: Text([
+          if (s.digital || s.film.isNotEmpty)
+            s.flat
+                ? '${f.name}: Flat mode (sensor preset bypassed)'
+                : '${f.name}: ${f.preset}${f.detail.isEmpty ? '' : '\n${f.detail}'}',
+          'Flash ${s.flash ? 'on' : 'off'} · Wi-Fi ${s.wifi ? 'on' : 'off'}',
+        ].join('\n')),
       ),
     );
   }

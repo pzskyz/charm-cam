@@ -79,14 +79,26 @@ int findFilmIndex(const String& id) {
 void applyFilmLook(const String& id) {
   int idx = findFilmIndex(id);
   if (idx < 0) idx = findFilmIndex(DEFAULT_FILM_ID);
-  const FilmParams& f = filmParams[idx];
+  // Flat mode: ignore the film's sensor settings, send a soft neutral frame.
+  static const FilmParams FLAT = { 0, -1, -1, 0, 0, 0, -1, 0 };
+  const FilmParams& f = flatMode ? FLAT : filmParams[idx];
 #if !FEATURE_SIM
   sensor_t* s = esp_camera_sensor_get();
   if (!s) return;
-  s->set_brightness(s, f.brightness);
-  s->set_saturation(s, f.saturation);
+  // The driver's brightness / contrast / saturation / effect setters each write
+  // the whole SDE_CTRL register (0x00) and contrast and brightness share Y-offset
+  // registers, so the last call wins. Order: contrast, saturation, brightness,
+  // effect, then rewrite SDE_CTRL once with every enable bit set.
   s->set_contrast(s, f.contrast);
+  s->set_saturation(s, f.saturation);
+  s->set_brightness(s, f.brightness);
   s->set_special_effect(s, f.effect);
+  {
+    static const uint8_t EFFECT_BITS[7] = { 0x00, 0x40, 0x18, 0x18, 0x18, 0x18, 0x18 };
+    uint8_t sde = (f.effect >= 0 && f.effect < 7 ? EFFECT_BITS[f.effect] : 0x00) | 0x06;
+    s->set_reg(s, 0x7C, 0xFF, 0x00);   // BPADDR = SDE_CTRL index
+    s->set_reg(s, 0x7D, 0xFF, sde);    // BPDATA = enables | effect
+  }
   s->set_whitebal(s, 1);
   s->set_awb_gain(s, 1);
   s->set_wb_mode(s, f.wb);

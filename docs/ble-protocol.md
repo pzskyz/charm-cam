@@ -50,6 +50,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `v` | protocol version |
 | `film` | loaded film id (digital mode: `natural`; analog with no roll: empty) |
 | `mode` | `analog` or `digital` |
+| `flat` | Flat mode on/off |
 | `fr`, `tot` | frames taken / roll size (digital: photo count / 0) |
 | `dev` | current analog roll already developed |
 | `flash`, `wifi`, `pair` | flash enabled, hotspot running, pairing window open |
@@ -67,6 +68,7 @@ characteristic. Always read Status once after connecting.
 |---|---|
 | `cap` | take a photo (same rules as the shutter button) |
 | `dev` | develop the roll and load a fresh roll of the same film |
+| `flat:1` / `flat:0` | Flat mode: the sensor sends a soft neutral image (contrast -1, saturation -1, no effect, auto WB, default gain) whatever the film; the phone applies the look. Persisted. Status `"flat"` |
 | `film:<id>` / `film:next` | load a new roll; `blocked` in digital mode or while a roll is in progress |
 | `mode:analog` / `mode:digital` | switch mode |
 | `flash:1` / `flash:0` | flash on / off |

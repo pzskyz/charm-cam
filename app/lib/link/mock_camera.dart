@@ -91,6 +91,10 @@ class MockCameraLink extends CameraLink {
       case 'flash:0':
         _status = s.copyWith(flash: cmd == 'flash:1');
         return CmdResult.ok;
+      case 'flat:1':
+      case 'flat:0':
+        _status = s.copyWith(flat: cmd == 'flat:1');
+        return CmdResult.ok;
       case 'wifi:1':
         _wifiPassIssued = true;
         _passCounter++;

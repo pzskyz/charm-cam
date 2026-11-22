@@ -23,7 +23,7 @@ class CamStatus {
   final String film; // '' = no roll loaded
   final bool digital;
   final int frames, total;
-  final bool developed, flash, wifi, pair;
+  final bool developed, flash, flat, wifi, pair;
   final int bonds;
   final CmdResult res;
 
@@ -34,6 +34,7 @@ class CamStatus {
     this.total = 36,
     this.developed = false,
     this.flash = true,
+    this.flat = false,
     this.wifi = false,
     this.pair = false,
     this.bonds = 0,
@@ -55,6 +56,7 @@ class CamStatus {
         total: j['tot'] as int? ?? 0,
         developed: j['dev'] as bool? ?? false,
         flash: j['flash'] as bool? ?? false,
+        flat: j['flat'] as bool? ?? false,
         wifi: j['wifi'] as bool? ?? false,
         pair: j['pair'] as bool? ?? false,
         bonds: j['bonds'] as int? ?? 0,
@@ -86,6 +88,7 @@ class CamStatus {
     int? total,
     bool? developed,
     bool? flash,
+    bool? flat,
     bool? wifi,
     bool? pair,
     int? bonds,
@@ -98,6 +101,7 @@ class CamStatus {
         total: total ?? this.total,
         developed: developed ?? this.developed,
         flash: flash ?? this.flash,
+        flat: flat ?? this.flat,
         wifi: wifi ?? this.wifi,
         pair: pair ?? this.pair,
         bonds: bonds ?? this.bonds,
@@ -182,3 +186,6 @@ List<FilmParams> decodePresets(List<int> bytes) {
 
 List<String> parseFilms(List<int> bytes) =>
     utf8.decode(bytes).split(',').where((s) => s.isNotEmpty).toList();
+
+/// What the sensor is set to in Flat mode (mirrors FLAT in camera.ino).
+const flatSensor = FilmParams(0, -1, -1, 0, 0, 0, -1);

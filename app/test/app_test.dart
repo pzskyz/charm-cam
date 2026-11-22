@@ -133,6 +133,31 @@ void main() {
     expect(link.presets[0].brightness, 2);
   });
 
+  testWidgets('status card shows preset origin; flat mode toggles', (t) async {
+    final link = fast();
+    await t.pumpWidget(CharmCamApp(link: link, transferFactory: (l) => ctl(l, MemSaver(), RecJoiner())));
+    await t.tap(find.byKey(const Key('connect')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('film-kodak')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Kodak: Factory preset'), findsOneWidget);
+
+    final i = link.films.indexOf('kodak');
+    final custom = List.of(link.presets);
+    custom[i] = custom[i].copyWith(contrast: 2);
+    link.writePresets(custom);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Custom preset'), findsOneWidget);
+    expect(find.textContaining('contrast +2'), findsOneWidget);
+
+    await t.scrollUntilVisible(find.byKey(const Key('flat')), 200, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.byKey(const Key('flat')));
+    await t.pumpAndSettle();
+    expect(link.status.flat, isTrue);
+    await t.scrollUntilVisible(find.byKey(const Key('status')), -200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Flat mode (sensor preset bypassed)'), findsOneWidget);
+  });
+
   test('transfer: wifi on, join, download all, wifi off', () async {
     final l = fast();
     await l.connect();

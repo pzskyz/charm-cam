@@ -6,6 +6,7 @@ void loadAppSettings() {
   prefs.begin("cfg", true);
   digitalMode  = prefs.getBool("digital", false);
   flashEnabled = prefs.getBool("flash", true);
+  flatMode     = prefs.getBool("flat", false);
   apSsid       = prefs.getString("ssid", DEFAULT_AP_SSID);
   apPassword   = prefs.getString("pass", DEFAULT_AP_PASSWORD);
   prefs.end();
@@ -20,6 +21,7 @@ void saveAppSettings() {
   prefs.begin("cfg", false);
   prefs.putBool("digital", digitalMode);
   prefs.putBool("flash",   flashEnabled);
+  prefs.putBool("flat",    flatMode);
   prefs.putString("ssid", apSsid);
   prefs.putString("pass", apPassword);
   prefs.end();

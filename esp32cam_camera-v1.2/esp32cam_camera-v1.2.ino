@@ -108,6 +108,7 @@ ActionResult actionSetFilm(const String& id);
 ActionResult actionNextFilm();
 ActionResult actionSetMode(bool digital);
 ActionResult actionSetFlash(bool on);
+ActionResult actionSetFlat(bool on);
 void initControls();
 void pollControls();
 void prepareForRestart();
@@ -143,6 +144,7 @@ FilmParams filmParams[FILM_COUNT];
 // App settings (persisted in NVS)
 bool   digitalMode  = false;
 bool   flashEnabled = true;
+bool   flatMode     = false;   // sensor delivers a neutral, low-contrast image; the phone does the look
 String apSsid      = DEFAULT_AP_SSID;
 String apPassword   = DEFAULT_AP_PASSWORD;
 
