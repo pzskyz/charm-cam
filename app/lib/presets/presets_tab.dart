@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
 import '../develop/export_history.dart';
+import '../develop/export_preset.dart';
 import '../develop/photo_picker.dart';
 import 'preset.dart';
 import 'preset_detail.dart';
@@ -27,6 +28,20 @@ class _PresetsTabState extends State<PresetsTab> {
   String query = '';
   PresetSort sort = PresetSort.priority;
   Sample sample = samples.firstWhere((s) => s.group == 'Neutral');
+  bool get custom => sample.path != null;
+
+  Future<void> _pickPhoto() async {
+    final path = await widget.picker.pick();
+    if (path == null || !mounted) return;
+    setState(() => sample = Sample.file(path));
+    _ensure();
+  }
+
+  Future<void> _quickSave(Preset p) async {
+    final msg = await exportWithPreset(
+        path: sample.path!, preset: p, strength: widget.presets.strengthOf(p.id), store: widget.presets, saver: widget.saver, history: widget.history);
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   @override
   void initState() {
@@ -133,24 +148,42 @@ class _PresetsTabState extends State<PresetsTab> {
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.only(left: 12),
         child: Row(children: [
-          Text('${list.length} presets · preview on', style: Theme.of(context).textTheme.bodySmall),
+          Text('${list.length} presets · on', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(width: 8),
-          for (final g in sampleGroups)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: ChoiceChip(
-                key: Key('psample-$g'),
-                label: Text(g, style: const TextStyle(fontSize: 11)),
-                visualDensity: VisualDensity.compact,
-                selected: sample.group == g,
-                onSelected: (_) {
-                  setState(() => sample = samples.firstWhere((s) => s.group == g));
-                  _ensure();
-                },
-              ),
+          Expanded(
+            child: SizedBox(
+              height: 40,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final g in sampleGroups)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: ChoiceChip(
+                      key: Key('psample-$g'),
+                      label: Text(g, style: const TextStyle(fontSize: 11)),
+                      visualDensity: VisualDensity.compact,
+                      selected: sample.group == g,
+                      onSelected: (_) {
+                        setState(() => sample = samples.firstWhere((s) => s.group == g));
+                        _ensure();
+                      },
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: ChoiceChip(
+                    key: const Key('psample-photo'),
+                    avatar: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+                    label: const Text('My photo', style: TextStyle(fontSize: 11)),
+                    visualDensity: VisualDensity.compact,
+                    selected: custom,
+                    onSelected: (_) => _pickPhoto(),
+                  ),
+                ),
+              ]),
             ),
+          ),
         ]),
       ),
       Expanded(
@@ -180,7 +213,7 @@ class _PresetsTabState extends State<PresetsTab> {
                     onTap: () async {
                       await Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => PresetDetailScreen(
-                            presets: widget.presets, presetId: p.id, library: widget.library, picker: widget.picker, saver: widget.saver, history: widget.history),
+                            presets: widget.presets, presetId: p.id, library: widget.library, picker: widget.picker, saver: widget.saver, history: widget.history, initialSample: sample),
                       ));
                       _ensure();
                     },
@@ -196,6 +229,19 @@ class _PresetsTabState extends State<PresetsTab> {
                               borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
                               child: img == null ? const ColoredBox(color: Colors.black12) : RawImage(image: img, fit: BoxFit.cover),
                             ),
+                            if (custom)
+                              Positioned(
+                                bottom: 2,
+                                right: 2,
+                                child: IconButton.filledTonal(
+                                  key: Key('quick-save-${p.id}'),
+                                  visualDensity: VisualDensity.compact,
+                                  iconSize: 18,
+                                  tooltip: 'Apply to my photo and save',
+                                  icon: const Icon(Icons.save_alt),
+                                  onPressed: () => _quickSave(p),
+                                ),
+                              ),
                             if (st.fav) const Positioned(top: 4, right: 4, child: Icon(Icons.star, size: 18, color: Colors.amber)),
                             if (!p.builtin)
                               Positioned(

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import '../protocol.dart';
@@ -8,7 +9,9 @@ import 'sensor_look.dart';
 
 class Sample {
   final String id, name, asset, group;
-  const Sample(this.id, this.name, this.asset, this.group);
+  final String? path; // a photo picked from the phone instead of a bundled asset
+  const Sample(this.id, this.name, this.asset, this.group, {this.path});
+  factory Sample.file(String path) => Sample('file:$path', 'My photo', '', 'Mine', path: path);
 }
 
 /// Real CC0 photos (see assets/samples/CREDITS.md), three per light level.
@@ -33,6 +36,11 @@ class SampleLibrary {
     final key = '${s.id}@$width';
     final hit = _cache[key];
     if (hit != null) return hit;
+    if (s.path != null) {
+      final p = await loadPreview(await File(s.path!).readAsBytes(), maxSide: width);
+      if (p == null) throw 'Not a readable image';
+      return _cache[key] = (rgba: p.rgba, w: p.width, h: p.height);
+    }
     final data = await rootBundle.load(s.asset);
     final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: width);
     final img = (await codec.getNextFrame()).image;

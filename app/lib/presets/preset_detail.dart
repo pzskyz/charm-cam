@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../develop/export_history.dart';
+import '../develop/export_preset.dart';
 import '../develop/photo_edit_screen.dart';
 import '../develop/photo_picker.dart';
 import '../look/develop_editor.dart';
@@ -121,7 +122,7 @@ class SampleChips extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         height: 44,
         child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
-          for (final s in samples)
+          for (final s in [if (sample.path != null) sample, ...samples])
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
               child: ChoiceChip(
@@ -165,7 +166,9 @@ class PresetDetailScreen extends StatefulWidget {
     required this.picker,
     required this.saver,
     this.history,
+    this.initialSample,
   });
+  final Sample? initialSample;
   final ExportHistory? history;
   final PresetStore presets;
   final String presetId;
@@ -178,7 +181,7 @@ class PresetDetailScreen extends StatefulWidget {
 }
 
 class _PresetDetailScreenState extends State<PresetDetailScreen> {
-  Sample sample = samples.firstWhere((s) => s.group == 'Neutral');
+  late Sample sample = widget.initialSample ?? samples.firstWhere((s) => s.group == 'Neutral');
   late double strength = widget.presets.strengthOf(widget.presetId);
 
   PresetStore get store => widget.presets;
@@ -214,6 +217,12 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
         initialStrength: strength,
       ),
     ));
+  }
+
+  Future<void> _applySave(Preset p) async {
+    final msg = await exportWithPreset(
+        path: sample.path!, preset: p, strength: strength, store: store, saver: widget.saver, history: widget.history);
+    if (mounted) _toast(msg);
   }
 
   Future<void> _customize(Preset p) async {
@@ -319,6 +328,16 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
             padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text('Also a film slot on the camera: it is developed with this look when you download its rolls.',
                 style: TextStyle(fontSize: 12)),
+          ),
+        if (sample.path != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FilledButton.icon(
+              key: const Key('apply-save'),
+              icon: const Icon(Icons.save_alt),
+              label: Text('Apply to my photo & save (${(strength * 100).round()}%)'),
+              onPressed: () => _applySave(p),
+            ),
           ),
         Padding(
           padding: const EdgeInsets.all(16),

@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:typed_data';
+import 'package:image/image.dart' as img;
 import 'package:charm_cam_app/develop/photo_picker.dart';
 import 'package:charm_cam_app/link/mock_camera.dart';
 import 'package:charm_cam_app/look/look_store.dart';
@@ -13,13 +15,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Saver implements PhotoSaver {
+  final saved = <Uint8List>[];
   @override
-  Future<void> save(Uint8List jpeg, String name) async {}
+  Future<void> save(Uint8List jpeg, String name) async => saved.add(jpeg);
 }
 
 class _Picker implements PhotoPicker {
+  _Picker([this.path]);
+  final String? path;
   @override
-  Future<String?> pick() async => null;
+  Future<String?> pick() async => path;
 }
 
 void main() {
@@ -81,6 +86,46 @@ void main() {
     final mine = store.list(filter: 'Mine');
     expect(mine.single.name, 'My neg');
     expect(store.byId('lib:classicneg')!.look, isNot(mine.single.look));
+  });
+
+  testWidgets('presets tab: preview on my own photo, quick-save applies the preset', (t) async {
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final dir = Directory.systemTemp.createTempSync('mp');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final f = File('${dir.path}/p.jpg')
+      ..writeAsBytesSync(img.encodeJpg(img.Image(width: 80, height: 60)..clear(img.ColorRgb8(200, 150, 100))));
+    final saver = _Saver();
+    final looks = LookStore();
+    final store = PresetStore(looks);
+    await t.pumpWidget(CharmCamApp(
+      link: MockCameraLink(latency: Duration.zero),
+      transferFactory: (l) => TransferController(
+          link: l, joiner: NoopWifiJoiner(), saver: _Saver(), sourceFactory: MockPhotoSource.new),
+      looks: looks,
+      presets: store,
+      picker: _Picker(f.path),
+      saver: saver,
+    ));
+    await t.tap(find.byKey(const Key('tab-presets')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.drag(find.byKey(const Key('psample-Bright')), const Offset(-200, 0)); // chips scroll
+    await t.pump();
+    await t.tap(find.byKey(const Key('psample-photo')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const Key('filter-Ilford')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('quick-save-hp5')));
+    for (var i = 0; i < 50 && saver.saved.isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump();
+    }
+    expect(saver.saved.length, 1);
+    final p = img.decodeJpg(saver.saved.single)!.getPixel(5, 5);
+    expect((p.r - p.b).abs(), lessThan(12)); // Ilford HP5 is black & white
+    expect(store.stat('hp5').uses, 1);
   });
 }
 
