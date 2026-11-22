@@ -18,8 +18,8 @@ bool initCamera() {
   config.pin_pclk     = PCLK_GPIO_NUM;
   config.pin_vsync    = VSYNC_GPIO_NUM;
   config.pin_href     = HREF_GPIO_NUM;
-  config.pin_sscb_sda = SIOD_GPIO_NUM;
-  config.pin_sscb_scl = SIOC_GPIO_NUM;
+  config.pin_sccb_sda = SIOD_GPIO_NUM;
+  config.pin_sccb_scl = SIOC_GPIO_NUM;
   config.pin_pwdn     = PWDN_GPIO_NUM;
   config.pin_reset    = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
@@ -53,4 +53,33 @@ bool initCamera() {
 
   Serial.println("Camera initialised OK");
   return true;
+}
+
+// ============================================================
+// FILM LOOK
+// ============================================================
+
+const FilmPreset* findFilm(const String& id) {
+  for (int i = 0; i < FILM_COUNT; i++) {
+    if (id == FILMS[i].id) return &FILMS[i];
+  }
+  return nullptr;
+}
+
+// Push a film preset into the sensor ISP. Unknown ids fall back to the default.
+void applyFilmLook(const String& id) {
+  sensor_t* s = esp_camera_sensor_get();
+  if (!s) return;
+  const FilmPreset* f = findFilm(id);
+  if (!f) f = findFilm(DEFAULT_FILM_ID);
+  s->set_brightness(s, f->brightness);
+  s->set_saturation(s, f->saturation);
+  s->set_contrast(s, f->contrast);
+  s->set_special_effect(s, f->effect);
+  Serial.printf("Film look applied: %s\n", f->id);
+}
+
+// Apply the look that matches the current mode / loaded roll.
+void applyCurrentFilmLook() {
+  applyFilmLook(digitalMode ? String(DEFAULT_FILM_ID) : rollFilm);
 }

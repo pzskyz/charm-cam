@@ -14,13 +14,21 @@ bool initSD() {
   }
   Serial.printf("SD card OK — %lluMB\n", SD_MMC.cardSize() / (1024 * 1024));
 
-  // Count existing photos to avoid overwriting
+  // Count existing photos (for display) and find the highest digital_N
+  // index, so new captures never reuse a filename after deletions.
   File root = SD_MMC.open("/photos");
   if (!root) SD_MMC.mkdir("/photos");
   else {
     File file = root.openNextFile();
     while (file) {
-      if (!file.isDirectory()) photoCount++;
+      if (!file.isDirectory()) {
+        photoCount++;
+        String name = file.name();
+        if (name.startsWith("digital_") && name.endsWith(".jpg")) {
+          int n = name.substring(8, name.length() - 4).toInt();
+          if (n > digitalSeq) digitalSeq = n;
+        }
+      }
       file = root.openNextFile();
     }
     root.close();
@@ -98,7 +106,10 @@ bool deleteDevelopedPhoto(const String& fileName, const String& dirName) {
     path = "/photos/" + safeDir + "/" + safeName;
   }
 
-  return SD_MMC.remove(path.c_str());
+  bool ok = SD_MMC.remove(path.c_str());
+  // Keep the top-level photo counter in sync (index sequence is untouched)
+  if (ok && dirName.length() == 0 && photoCount > 0) photoCount--;
+  return ok;
 }
 
 bool renameRoll(const String& oldDir, const String& newName) {
@@ -121,6 +132,7 @@ void startRoll(const String& film) {
   rollFrames    = 0;
   clearRollFolder();
   saveRollState();
+  applyFilmLook(film);
   signalNewRollLoaded();
 }
 
@@ -229,7 +241,12 @@ String captureAndSave() {
   photoCount++;
   String path;
   if (digitalMode) {
-    path = "/photos/digital_" + String(photoCount) + ".jpg";
+    // Next free index; the exists() check guards against any file the
+    // startup scan missed (e.g. copied onto the card manually).
+    do {
+      digitalSeq++;
+      path = "/photos/digital_" + String(digitalSeq) + ".jpg";
+    } while (sdCardOK && SD_MMC.exists(path));
   } else {
     rollFrames++;
     saveRollState();

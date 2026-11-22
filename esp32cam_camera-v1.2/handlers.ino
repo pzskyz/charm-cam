@@ -108,7 +108,9 @@ void handlePhoto() {
 void handleSetRoll() {
   if (digitalMode) { server.send(200, "application/json", "{\"ok\":true,\"digital\":true}"); return; }
   if (!server.hasArg("film")) { server.send(400, "application/json", "{\"ok\":false}"); return; }
-  startRoll(server.arg("film"));
+  String film = server.arg("film");
+  if (!findFilm(film)) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"unknown_film\"}"); return; }
+  startRoll(film);
   Serial.printf("Film loaded: %s\n", rollFilm.c_str());
   server.send(200, "application/json", "{\"ok\":true}");
 }

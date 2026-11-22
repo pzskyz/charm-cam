@@ -10,7 +10,8 @@
  *   html_ota.h      — OTA update page (PROGMEM)
  *   persistence.ino  — NVS load / save (settings + roll state)
  *   led.ino          — Status & flash LED helpers
- *   camera.ino       — OV2640 camera init
+ *   films.h          — Film presets (sensor ISP settings)
+ *   camera.ino       — OV2640 camera init, film look
  *   storage.ino      — SD card, file ops, roll logic, capture
  *   handlers.ino     — HTTP request handlers & route registration
  */
@@ -25,6 +26,7 @@
 #include <Update.h>
 
 #include "config.h"
+#include "films.h"
 #include "html_main.h"
 #include "html_ota.h"
 
@@ -48,6 +50,9 @@ void loadRollState();
 
 // camera.ino
 bool initCamera();
+const FilmPreset* findFilm(const String& id);
+void applyFilmLook(const String& id);
+void applyCurrentFilmLook();
 
 // storage.ino
 bool initSD();
@@ -65,7 +70,8 @@ WebServer server(80);
 Preferences prefs;
 
 // Hardware state
-int  photoCount       = 0;
+int  photoCount       = 0;   // photos in /photos (display only)
+int  digitalSeq       = 0;   // highest digital_N index used
 bool sdCardOK         = false;
 bool wifiConnected    = false;
 
@@ -132,6 +138,7 @@ void setup() {
   Serial.println(">> STEP 3: SD...");
   sdCardOK = initSD();
   loadRollState();
+  applyCurrentFilmLook();  // restore film look without needing the web UI
   Serial.println(">> STEP 3 OK");
   blinkStep(5);            // SD init finished
 
@@ -182,12 +189,7 @@ void loop() {
       lastShutterTime = now;
       if (rollFilm == "") {
         // No roll loaded — load a random one
-        static const char* const FILM_IDS[] = {
-          "natural", "kodak", "ilford", "velvia",
-          "faded",   "cyano", "redscale", "xpro"
-        };
-        const int FILM_COUNT = sizeof(FILM_IDS) / sizeof(FILM_IDS[0]);
-        String pick = FILM_IDS[esp_random() % FILM_COUNT];
+        String pick = FILMS[esp_random() % FILM_COUNT].id;
         startRoll(pick);
         Serial.printf("Long press: no roll loaded, started random %s roll\n", pick.c_str());
       } else if (!rollDeveloped && rollFrames > 0) {

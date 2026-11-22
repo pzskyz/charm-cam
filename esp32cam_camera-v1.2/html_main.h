@@ -306,34 +306,26 @@ header{display:flex;align-items:center;justify-content:space-between;padding:16p
 <script>
 // ============================================================
 // FILM DEFINITIONS
-// Look is fully baked by the OV2640 sensor via special_effect.
-// effect: 0=none 1=negative 2=grayscale 3=red 4=green 5=blue 6=sepia
+// Display data only. The look itself (sensor ISP settings) lives in
+// firmware films.h and is applied by the camera when a roll is loaded.
 // ============================================================
 const FILMS = [
   { id:'natural',  name:'Natural',   desc:'True to life, no processing',
-    swatch:'linear-gradient(135deg,#8a7060,#c4a880 40%,#e8c898 70%,#a08060)',
-    sensor:{brightness:1,saturation:0,contrast:0,effect:0} },
+    swatch:'linear-gradient(135deg,#8a7060,#c4a880 40%,#e8c898 70%,#a08060)' },
   { id:'kodak',    name:'Kodak',     desc:'Warm sepia tones',
-    swatch:'linear-gradient(135deg,#9a7050,#d4a870 40%,#f0d090 70%,#b08050)',
-    sensor:{brightness:1,saturation:2,contrast:1,effect:6} },
+    swatch:'linear-gradient(135deg,#9a7050,#d4a870 40%,#f0d090 70%,#b08050)' },
   { id:'ilford',   name:'Ilford',    desc:'True grayscale, high contrast',
-    swatch:'linear-gradient(135deg,#2a2a2a,#888 40%,#ccc 70%,#555)',
-    sensor:{brightness:0,saturation:-2,contrast:2,effect:2} },
+    swatch:'linear-gradient(135deg,#2a2a2a,#888 40%,#ccc 70%,#555)' },
   { id:'velvia',   name:'Velvia',    desc:'Vivid, punchy, saturated',
-    swatch:'linear-gradient(135deg,#6a3020,#d06030 40%,#e8b040 70%,#205050)',
-    sensor:{brightness:0,saturation:2,contrast:2,effect:0} },
+    swatch:'linear-gradient(135deg,#6a3020,#d06030 40%,#e8b040 70%,#205050)' },
   { id:'faded',    name:'Faded',     desc:'Light, washed sepia look',
-    swatch:'linear-gradient(135deg,#b09880,#d8c4a8 40%,#ede0c8 70%,#c0a888)',
-    sensor:{brightness:2,saturation:-1,contrast:-1,effect:6} },
+    swatch:'linear-gradient(135deg,#b09880,#d8c4a8 40%,#ede0c8 70%,#c0a888)' },
   { id:'cyano',    name:'Cyanotype', desc:'Blueprint blue toning',
-    swatch:'linear-gradient(135deg,#102040,#204880 40%,#4080c0 70%,#183060)',
-    sensor:{brightness:0,saturation:1,contrast:1,effect:5} },
+    swatch:'linear-gradient(135deg,#102040,#204880 40%,#4080c0 70%,#183060)' },
   { id:'redscale', name:'Redscale',  desc:'Hot reds, expired film look',
-    swatch:'linear-gradient(135deg,#6a1008,#c82010 40%,#e86020 70%,#902008)',
-    sensor:{brightness:0,saturation:2,contrast:1,effect:3} },
+    swatch:'linear-gradient(135deg,#6a1008,#c82010 40%,#e86020 70%,#902008)' },
   { id:'xpro',     name:'X-Pro',    desc:'Cross-process green cast',
-    swatch:'linear-gradient(135deg,#203828,#408050 40%,#80c878 70%,#305840)',
-    sensor:{brightness:-1,saturation:2,contrast:2,effect:4} },
+    swatch:'linear-gradient(135deg,#203828,#408050 40%,#80c878 70%,#305840)' },
 ];
 
 // ============================================================
@@ -504,9 +496,6 @@ async function loadRoll() {
     activeFilm  = selectedFilm;
     framesTaken = 0;
     lastFilename = null;
-    // Apply sensor settings for this film
-    const p = activeFilm.sensor;
-    await fetch(`/filter?brightness=${p.brightness}&saturation=${p.saturation}&contrast=${p.contrast}&effect=${p.effect}`).catch(()=>{});
     startShoot();
   } catch(e) { showToast('CONNECTION ERROR'); }
   setStatus('READY', 'var(--green)');
@@ -516,8 +505,6 @@ async function startDigitalShoot(resetCount) {
   activeFilm = FILMS[0];
   if (resetCount) framesTaken = 0;
   lastFilename = null;
-  const p = activeFilm.sensor;
-  await fetch(`/filter?brightness=${p.brightness}&saturation=${p.saturation}&contrast=${p.contrast}&effect=${p.effect}`).catch(()=>{});
   document.getElementById('preview-img').style.display = 'none';
   document.getElementById('vf-empty').style.display    = 'flex';
   resumeShoot();
