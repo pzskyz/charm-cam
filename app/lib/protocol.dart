@@ -1,0 +1,153 @@
+// Charm-Cam BLE protocol v1 — see ../docs/ble-protocol.md.
+import 'dart:convert';
+import 'dart:typed_data';
+
+const serviceUuid = '7f1d0001-6e3c-4a5b-9a64-0c8a1f3d2e10';
+const statusUuid = '7f1d0002-6e3c-4a5b-9a64-0c8a1f3d2e10';
+const commandUuid = '7f1d0003-6e3c-4a5b-9a64-0c8a1f3d2e10';
+const filmsUuid = '7f1d0004-6e3c-4a5b-9a64-0c8a1f3d2e10';
+const presetsUuid = '7f1d0005-6e3c-4a5b-9a64-0c8a1f3d2e10';
+const wifiUuid = '7f1d0006-6e3c-4a5b-9a64-0c8a1f3d2e10';
+
+const effectNames = [
+  'None', 'Negative', 'Grayscale', 'Red', 'Green', 'Blue', 'Sepia'
+];
+
+/// Result of the last command, as reported in Status `res`.
+enum CmdResult { ok, blocked, bad, fail }
+
+CmdResult parseResult(String? s) => CmdResult.values
+    .firstWhere((r) => r.name == s, orElse: () => CmdResult.ok);
+
+class CamStatus {
+  final String film; // '' = no roll loaded
+  final bool digital;
+  final int frames, total;
+  final bool developed, flash, wifi, pair;
+  final int bonds;
+  final CmdResult res;
+
+  const CamStatus({
+    this.film = '',
+    this.digital = false,
+    this.frames = 0,
+    this.total = 36,
+    this.developed = false,
+    this.flash = true,
+    this.wifi = false,
+    this.pair = false,
+    this.bonds = 0,
+    this.res = CmdResult.ok,
+  });
+
+  bool get rollInProgress => film.isNotEmpty && !developed && frames > 0;
+
+  /// Parses the Status characteristic. Returns null for the `{"u":1}` hint
+  /// (the app must then read the characteristic) or for invalid data.
+  static CamStatus? parse(List<int> bytes) {
+    try {
+      final j = jsonDecode(utf8.decode(bytes));
+      if (j is! Map || j.containsKey('u') || j['v'] == null) return null;
+      return CamStatus(
+        film: j['film'] as String? ?? '',
+        digital: j['mode'] == 'digital',
+        frames: j['fr'] as int? ?? 0,
+        total: j['tot'] as int? ?? 0,
+        developed: j['dev'] as bool? ?? false,
+        flash: j['flash'] as bool? ?? false,
+        wifi: j['wifi'] as bool? ?? false,
+        pair: j['pair'] as bool? ?? false,
+        bonds: j['bonds'] as int? ?? 0,
+        res: parseResult(j['res'] as String?),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String toJson() => jsonEncode({
+        'v': 1,
+        'film': film,
+        'mode': digital ? 'digital' : 'analog',
+        'fr': frames,
+        'tot': total,
+        'dev': developed,
+        'flash': flash,
+        'wifi': wifi,
+        'pair': pair,
+        'bonds': bonds,
+        'res': res.name,
+      });
+
+  CamStatus copyWith({
+    String? film,
+    bool? digital,
+    int? frames,
+    int? total,
+    bool? developed,
+    bool? flash,
+    bool? wifi,
+    bool? pair,
+    int? bonds,
+    CmdResult? res,
+  }) =>
+      CamStatus(
+        film: film ?? this.film,
+        digital: digital ?? this.digital,
+        frames: frames ?? this.frames,
+        total: total ?? this.total,
+        developed: developed ?? this.developed,
+        flash: flash ?? this.flash,
+        wifi: wifi ?? this.wifi,
+        pair: pair ?? this.pair,
+        bonds: bonds ?? this.bonds,
+        res: res ?? this.res,
+      );
+}
+
+/// ISP parameters of one film (what the OV2640 applies before JPEG).
+class FilmParams {
+  final int brightness, saturation, contrast, effect;
+  const FilmParams(this.brightness, this.saturation, this.contrast, this.effect);
+
+  static bool valid(int b, int s, int c, int e) =>
+      b >= -2 && b <= 2 && s >= -2 && s <= 2 && c >= -2 && c <= 2 && e >= 0 && e <= 6;
+
+  FilmParams copyWith({int? brightness, int? saturation, int? contrast, int? effect}) =>
+      FilmParams(brightness ?? this.brightness, saturation ?? this.saturation,
+          contrast ?? this.contrast, effect ?? this.effect);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FilmParams &&
+      other.brightness == brightness &&
+      other.saturation == saturation &&
+      other.contrast == contrast &&
+      other.effect == effect;
+  @override
+  int get hashCode => Object.hash(brightness, saturation, contrast, effect);
+}
+
+/// Presets characteristic: 4 × int8 per film, in Films order.
+Uint8List encodePresets(List<FilmParams> p) {
+  final out = Uint8List(p.length * 4);
+  final v = ByteData.sublistView(out);
+  for (var i = 0; i < p.length; i++) {
+    v.setInt8(i * 4, p[i].brightness);
+    v.setInt8(i * 4 + 1, p[i].saturation);
+    v.setInt8(i * 4 + 2, p[i].contrast);
+    v.setInt8(i * 4 + 3, p[i].effect);
+  }
+  return out;
+}
+
+List<FilmParams> decodePresets(List<int> bytes) {
+  final v = ByteData.sublistView(Uint8List.fromList(bytes));
+  return [
+    for (var i = 0; i + 3 < bytes.length; i += 4)
+      FilmParams(v.getInt8(i), v.getInt8(i + 1), v.getInt8(i + 2), v.getInt8(i + 3))
+  ];
+}
+
+List<String> parseFilms(List<int> bytes) =>
+    utf8.decode(bytes).split(',').where((s) => s.isNotEmpty).toList();

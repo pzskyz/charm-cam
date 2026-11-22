@@ -1,0 +1,32 @@
+import 'package:flutter/foundation.dart';
+import '../protocol.dart';
+
+enum LinkState { disconnected, connecting, connected }
+
+class WifiCreds {
+  final String ssid, pass;
+  const WifiCreds(this.ssid, this.pass);
+}
+
+/// Transport-independent view of one camera. The UI only talks to this;
+/// [MockCameraLink] simulates the firmware, a BLE implementation will follow
+/// the same contract (docs/ble-protocol.md).
+abstract class CameraLink extends ChangeNotifier {
+  LinkState get state;
+  CamStatus get status;
+  List<String> get films;
+  List<FilmParams> get presets;
+
+  Future<void> connect();
+  Future<void> disconnect();
+
+  /// Writes a text command (`cap`, `film:kodak`, …). The outcome shows up in
+  /// [status].res.
+  Future<void> command(String cmd);
+
+  /// Writes the whole preset table. Returns false if the camera rejected it.
+  Future<bool> writePresets(List<FilmParams> p);
+
+  /// Reads the Wi-Fi characteristic (valid after `wifi:1`).
+  Future<WifiCreds?> readWifi();
+}
