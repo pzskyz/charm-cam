@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import '../link/camera_link.dart';
 import '../protocol.dart';
+import '../transfer/transfer_controller.dart';
 import 'presets.dart';
+import 'transfer.dart';
+
+typedef TransferFactory = TransferController Function(CameraLink link);
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.link});
+  const HomeScreen({super.key, required this.link, required this.transferFactory});
   final CameraLink link;
+  final TransferFactory transferFactory;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -21,7 +26,7 @@ class HomeScreen extends StatelessWidget {
               ),
           ]),
           body: switch (link.state) {
-            LinkState.connected => _Connected(link: link),
+            LinkState.connected => _Connected(link: link, transferFactory: transferFactory),
             LinkState.connecting => const Center(child: CircularProgressIndicator()),
             LinkState.disconnected => _Disconnected(link: link),
           },
@@ -73,8 +78,9 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link});
+  const _Connected({required this.link, required this.transferFactory});
   final CameraLink link;
+  final TransferFactory transferFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +146,7 @@ class _Connected extends StatelessWidget {
             .push(MaterialPageRoute<void>(builder: (_) => PresetsScreen(link: link))),
       ),
       const SizedBox(height: 8),
-      _WifiTile(link: link),
+      _TransferTile(link: link, factory: transferFactory),
     ]);
   }
 }
@@ -170,36 +176,20 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-class _WifiTile extends StatelessWidget {
-  const _WifiTile({required this.link});
+class _TransferTile extends StatelessWidget {
+  const _TransferTile({required this.link, required this.factory});
   final CameraLink link;
+  final TransferFactory factory;
 
   @override
-  Widget build(BuildContext context) {
-    final on = link.status.wifi;
-    return Card(
-      child: ListTile(
-        key: const Key('wifi'),
-        leading: Icon(on ? Icons.wifi : Icons.wifi_off),
-        title: Text(on ? 'Hotspot on' : 'Transfer photos'),
-        subtitle: Text(on ? 'Tap to see the one-time password' : 'Starts the camera hotspot'),
-        trailing: on
-            ? TextButton(onPressed: () => link.command('wifi:0'), child: const Text('Stop'))
-            : null,
-        onTap: () async {
-          if (!on) await link.command('wifi:1');
-          final creds = await link.readWifi();
-          if (!context.mounted || creds == null) return;
-          await showDialog<void>(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: const Text('Join this network'),
-              content: SelectableText('SSID: ${creds.ssid}\nPassword: ${creds.pass}\n\nThen open http://192.168.4.1'),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-            ),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Card(
+        child: ListTile(
+          key: const Key('transfer'),
+          leading: Icon(link.status.wifi ? Icons.wifi : Icons.photo_library_outlined),
+          title: const Text('Get photos'),
+          subtitle: const Text('Joins the camera hotspot and saves photos to the gallery'),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => TransferScreen(controller: factory(link)))),
+        ),
+      );
 }

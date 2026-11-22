@@ -1,10 +1,34 @@
+import 'package:charm_cam_app/link/camera_link.dart';
 import 'package:charm_cam_app/link/mock_camera.dart';
 import 'package:charm_cam_app/main.dart';
 import 'package:charm_cam_app/protocol.dart';
+import 'package:charm_cam_app/transfer/photo_saver.dart';
+import 'package:charm_cam_app/transfer/photo_source.dart';
+import 'package:charm_cam_app/transfer/transfer_controller.dart';
+import 'package:charm_cam_app/transfer/wifi_joiner.dart';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MockCameraLink fast() => MockCameraLink(latency: Duration.zero);
+
+class MemSaver implements PhotoSaver {
+  final saved = <String>[];
+  @override
+  Future<void> save(Uint8List jpeg, String name) async => saved.add(name);
+}
+
+class RecJoiner implements WifiJoiner {
+  final log = <String>[];
+  @override
+  Future<void> join(String ssid, String pass) async => log.add('join $ssid');
+  @override
+  Future<void> leave() async => log.add('leave');
+}
+
+TransferController ctl(CameraLink l, MemSaver s, RecJoiner j, {PhotoRef? failOn}) =>
+    TransferController(
+        link: l, joiner: j, saver: s, sourceFactory: () => MockPhotoSource(failOn: failOn));
 
 void main() {
   test('status JSON round-trip and hint', () {
@@ -65,7 +89,7 @@ void main() {
 
   testWidgets('connect, load film, shoot, edit preset', (t) async {
     final link = fast();
-    await t.pumpWidget(CharmCamApp(link: link));
+    await t.pumpWidget(CharmCamApp(link: link, transferFactory: (l) => ctl(l, MemSaver(), RecJoiner())));
     await t.tap(find.byKey(const Key('connect')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('shutter')), findsOneWidget);
@@ -91,4 +115,50 @@ void main() {
     await t.pumpAndSettle();
     expect(link.presets[0].brightness, 2);
   });
+
+  test('transfer: wifi on, join, download all, wifi off', () async {
+    final l = fast();
+    await l.connect();
+    final saver = MemSaver(), joiner = RecJoiner();
+    final c = ctl(l, saver, joiner);
+    await c.start();
+    expect(c.phase, TransferPhase.ready);
+    expect(l.status.wifi, isTrue);
+    expect(joiner.log, ['join Charm-Cam']);
+    await c.download(c.rolls);
+    expect(c.phase, TransferPhase.done);
+    expect(saver.saved, hasLength(5));
+    expect(saver.saved.first, 'r01_kodak_kodak_1');
+    await c.finish();
+    expect(l.status.wifi, isFalse);
+    expect(joiner.log.last, 'leave');
+  });
+
+  test('transfer: one failed photo does not stop the rest', () async {
+    final l = fast();
+    await l.connect();
+    final saver = MemSaver();
+    final c = ctl(l, saver, RecJoiner(), failOn: const PhotoRef('r01_kodak', 'kodak_2.jpg'));
+    await c.start();
+    await c.download(c.rolls);
+    expect(saver.saved, hasLength(4));
+    expect(c.failed, hasLength(1));
+    expect(c.phase, TransferPhase.done);
+  });
+
+  test('transfer: join failure shuts the hotspot down again', () async {
+    final l = fast();
+    await l.connect();
+    final j = _FailJoiner();
+    final c = ctl(l, MemSaver(), j);
+    await c.start();
+    expect(c.phase, TransferPhase.failed);
+    expect(c.error, contains('nope'));
+    expect(l.status.wifi, isFalse);
+  });
+}
+
+class _FailJoiner extends RecJoiner {
+  @override
+  Future<void> join(String ssid, String pass) async => throw 'nope';
 }
