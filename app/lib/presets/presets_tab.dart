@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
 import '../develop/export_history.dart';
@@ -91,7 +92,7 @@ class _PresetsTabState extends State<PresetsTab> {
           key: const Key('import-text'),
           controller: c,
           maxLines: 6,
-          decoration: const InputDecoration(hintText: 'Paste the preset JSON here'),
+          decoration: const InputDecoration(hintText: 'Paste a preset or backup'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -101,9 +102,14 @@ class _PresetsTabState extends State<PresetsTab> {
     );
     if (text == null || text.trim().isEmpty || !mounted) return;
     try {
-      final p = await widget.presets.importJson(text);
+      final String msg;
+      if (text.contains('"charmcam.presets"')) {
+        msg = 'Restored ${await widget.presets.importAll(text)} presets';
+      } else {
+        msg = 'Imported "${(await widget.presets.importJson(text)).name}"';
+      }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Imported "${p.name}"')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       _ensure();
     } on FormatException catch (e) {
       if (!mounted) return;
@@ -144,6 +150,15 @@ class _PresetsTabState extends State<PresetsTab> {
             ],
           ),
           IconButton(key: const Key('preset-from-ref'), tooltip: 'From a reference photo', icon: const Icon(Icons.auto_fix_high), onPressed: _fromReference),
+          IconButton(
+            key: const Key('preset-backup'),
+            tooltip: 'Back up my presets',
+            icon: const Icon(Icons.upload_outlined),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: widget.presets.exportAll()));
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup copied. Paste it into a note or message.')));
+            },
+          ),
           IconButton(key: const Key('preset-import'), tooltip: 'Import preset', icon: const Icon(Icons.download_outlined), onPressed: _import),
         ]),
       ),

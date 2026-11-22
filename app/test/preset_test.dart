@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   packTests();
+  backupTests();
   test('library is large, ids unique, every look valid', () async {
     final s = PresetStore(LookStore());
     final all = s.all;
@@ -115,5 +116,32 @@ void packTests() {
     expect(m.grain, closeTo(0.4, 1e-9));
     expect(m.shadowTint, 0x804020);
     expect(m.mono, isTrue);
+  });
+}
+
+void backupTests() {
+  test('backup restores own presets, favourites and intensities, never overwrites', () async {
+    SharedPreferences.setMockInitialValues({});
+    final a = PresetStore(LookStore(await SharedPreferences.getInstance()), await SharedPreferences.getInstance());
+    final mine = await a.create(name: 'Summer mint', look: const FilmLook(fade: 0.3, temp: -0.2), tags: {'Creative'});
+    await a.setStrength(mine.id, 0.6);
+    await a.recordUse('ka200');
+    await a.toggleFav('li02');
+    final backup = a.exportAll();
+
+    SharedPreferences.setMockInitialValues({}); // a fresh phone
+    final prefs = await SharedPreferences.getInstance();
+    final b = PresetStore(LookStore(prefs), prefs);
+    expect(await b.importAll(backup), 1);
+    final got = b.list(filter: 'Mine').single;
+    expect(got.name, 'Summer mint');
+    expect(got.look.fade, 0.3);
+    expect(b.strengthOf(got.id), closeTo(0.6, 1e-9));
+    expect(b.isFav('li02'), isTrue);
+    expect(b.stat('ka200').uses, 1);
+    expect(await b.importAll(backup), 1); // importing twice adds a copy, nothing is lost
+    expect(b.list(filter: 'Mine').length, 2);
+    expect(() => b.importAll('{"fmt":"x"}'), throwsFormatException);
+    expect(() => b.importAll('nope'), throwsFormatException);
   });
 }

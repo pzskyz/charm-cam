@@ -132,6 +132,68 @@ class PresetStore extends ChangeNotifier {
     return p;
   }
 
+  static const bundleFormat = 'charmcam.presets';
+
+  /// Everything the user owns as one JSON text: own presets plus favourites,
+  /// last intensities and use counts (of any preset, built-in included).
+  String exportAll() => jsonEncode({
+        'fmt': bundleFormat,
+        'v': 1,
+        'presets': [for (final p in _user) p.toMap()],
+        'stats': {for (final e in _stats.entries) e.key: e.value.toJson()},
+      });
+
+  /// Restores an [exportAll] backup. Presets are added as new ones (fresh ids,
+  /// nothing is overwritten); their stats follow. Returns how many were added.
+  Future<int> importAll(String json) async {
+    final Object? j;
+    try {
+      j = jsonDecode(json);
+    } catch (_) {
+      throw const FormatException('Not a backup (invalid JSON)');
+    }
+    if (j is! Map || j['fmt'] != bundleFormat) throw const FormatException('Not a Charm-Cam backup');
+    final v = j['v'];
+    if (v is! int || v > 1) throw const FormatException('This backup needs a newer app version');
+    final stats = j['stats'] is Map ? j['stats'] as Map : const {};
+    var n = 0;
+    for (final m in (j['presets'] as List? ?? const [])) {
+      if (m is! Map<String, dynamic>) continue;
+      final oldId = m['id'];
+      final Preset p;
+      try {
+        p = Preset.fromJson(jsonEncode(m), newId: _newId());
+      } on FormatException {
+        continue;
+      }
+      _user.add(p);
+      if (oldId is String && stats[oldId] is List) {
+        try {
+          _stats[p.id] = PresetStat.fromJson(stats[oldId] as List);
+        } catch (_) {}
+      }
+      n++;
+    }
+    // stats of built-in presets: keep the larger use count, adopt favourites
+    for (final e in stats.entries) {
+      final id = e.key;
+      if (id is String && !id.startsWith('u:') && byId(id) != null && e.value is List) {
+        try {
+          final st = PresetStat.fromJson(e.value as List), cur = stat(id);
+          _stats[id] = cur.copyWith(
+              uses: st.uses > cur.uses ? st.uses : cur.uses,
+              last: st.last > cur.last ? st.last : cur.last,
+              fav: cur.fav || st.fav,
+              strength: cur.uses == 0 ? st.strength : cur.strength);
+        } catch (_) {}
+      }
+    }
+    notifyListeners();
+    await _saveUser();
+    await _saveStats();
+    return n;
+  }
+
   // ---- usage ----------------------------------------------------
 
   /// Records that [id] was used (exported, loaded on the camera, ...).

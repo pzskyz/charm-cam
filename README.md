@@ -219,6 +219,8 @@ The camera advertises over BLE (`FEATURE_BLE`, on by default). A paired phone ca
 
 Pairing is "just works", so new phones can only bond while the **pairing window** is open: hold the Wi-Fi button for 6 s (window stays open 60 s, one bond per window). Full protocol for app developers: [docs/ble-protocol.md](docs/ble-protocol.md).
 
+The Android app in [`app/`](app/README.md) (Flutter) connects over BLE, downloads photos over the one-time hotspot and **develops** them on the phone: a library of about 115 looks (including the Li and Ka packs), per-preset intensity, your own presets, matching the look of a reference photo, and developing any photo from the phone's gallery.
+
 ### Logging and the IRAM limit
 
 With Wi-Fi + camera + SD + BLE the ESP32's IRAM is nearly full (about **2 KB free**). The Arduino `Serial` object links the UART driver (~2.7 KB of IRAM) and made the BLE build fail to link (`iram0_0_seg overflowed`), so the firmware logs through `LOG` (`log.h`): the same text on UART0 TX (GPIO1) at 115200 baud, written via the chip ROM, with no serial *input*. `DEBUG_LOG 0` silences it. Keep this in mind when adding features: anything that pulls in more IRAM-resident driver code (e.g. the RMT-based `neopixelWrite`) may no longer link; prefer bit-banging for a single WS2812 LED.

@@ -20,4 +20,40 @@ hotspot for this app only (`WifiNetworkSpecifier`, Android 10+, `MainActivity.kt
 lists rolls (`/rolls`, `/list`), downloads the chosen ones (`/photo`) into the gallery
 album "Charm-Cam", then leaves the hotspot and sends `wifi:0`.
 Only developed rolls and digital photos are listed (the roll in progress is not).
-The Kotlin side and the HTTP/gallery code are **not yet tested on a device**.
+Download, gallery export and BLE control (film, flash, digital, Flat, shutter) were tested
+end to end against the ESP32-C3 simulator (`FEATURE_SIM`) and an Android phone. They have
+not been tested against a real ESP32-CAM yet, and automatic BLE reconnect after a camera
+reset is not confirmed (manual Connect works).
+
+## Tabs
+
+- **Camera**: connect, status card (film / preset origin / Flat), film strip, shutter, mode, flash, camera presets.
+- **Presets**: the whole look library (search, filter chips, sort, preview on a sample or on your own photo).
+- **Develop**: pick any photo from the phone, apply a look, export. Everything exported is listed.
+
+## Looks and presets
+
+- The OV2640 outputs JPEG only (no RAW), so the camera bakes a light sensor look and the phone does
+  the real "develop" (`lib/look/`: tone, white balance, 8 colour bands, split toning, B&W mixer,
+  grain, vignette). Preview and export use the same code.
+- `lib/presets/`: about 115 built-in presets: the camera's 24 films, ~42 stock/style looks,
+  and the fixed packs **Li01–Li21** and **Ka01–Ka27 + Ka200** (`packs.dart`).
+- Built-in presets are never overwritten. Edit / Mix / "Save as new preset" create your own
+  (filter chip *Mine*). Each preset has an intensity 0–100 %; favourites and use counts drive the
+  *Priority* sort.
+- **Match another photo**: pick a reference photo and the app fits the develop sliders to its tones
+  and colours (`look_match.dart`), lists the suggested settings, and lets you save the result.
+  It matches the global grade only; a reference with very different content gives a rougher match.
+- Sharing: *Copy as JSON* on a preset (`charmcam.preset` v1); the top bar of the Presets tab has
+  **Back up** (copies all own presets, favourites and intensities as `charmcam.presets` v1) and **Import**
+  (accepts a single preset or a backup). Imports always create new presets.
+- Exported photos are also kept in the app (list in the Develop tab); the OS may clear them.
+
+## Build and test
+
+    flutter analyze && flutter test
+    flutter build apk --release --split-per-abi   # use app-arm64-v8a-release.apk on current phones
+
+Android only. `path_provider`, `shared_preferences`, `gal`, `image`, `flutter_reactive_ble`; native
+channels for permissions, Wi-Fi join and photo picking live in `MainActivity.kt`.
+
