@@ -109,7 +109,7 @@ void handleSetRoll() {
   if (digitalMode) { server.send(200, "application/json", "{\"ok\":true,\"digital\":true}"); return; }
   if (!server.hasArg("film")) { server.send(400, "application/json", "{\"ok\":false}"); return; }
   String film = server.arg("film");
-  if (!findFilm(film)) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"unknown_film\"}"); return; }
+  if (findFilmIndex(film) < 0) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"unknown_film\"}"); return; }
   startRoll(film);
   Serial.printf("Film loaded: %s\n", rollFilm.c_str());
   server.send(200, "application/json", "{\"ok\":true}");
@@ -176,6 +176,7 @@ void handleSettingsSave() {
   server.send(200, "application/json", "{\"ok\":true,\"reboot\":" + String(changed ? "true" : "false") + "}");
   if (changed) {
     delay(500);
+    prepareForRestart();
     ESP.restart();
   }
 }
@@ -308,7 +309,7 @@ void registerRoutes() {
                    + ". Check OTA partition scheme and upload only .ino.bin");
       server.send(ok ? 200 : 500, "text/plain", msg);
       delay(200);
-      if (ok) ESP.restart();
+      if (ok) { prepareForRestart(); ESP.restart(); }
     },
     handleUpdateUpload);
   server.onNotFound(handleNotFound);

@@ -10,7 +10,9 @@
  *   html_ota.h      — OTA update page (PROGMEM)
  *   persistence.ino  — NVS load / save (settings + roll state)
  *   led.ino          — Status & flash LED helpers
- *   films.h          — Film presets (sensor ISP settings)
+ *   films.h          — Factory film presets (sensor ISP settings)
+ *   buttons.h        — Short/long press detection
+ *   controls.ino     — Shutter + film/mode button actions
  *   camera.ino       — OV2640 camera init, film look
  *   storage.ino      — SD card, file ops, roll logic, capture
  *   handlers.ino     — HTTP request handlers & route registration
@@ -27,6 +29,7 @@
 
 #include "config.h"
 #include "films.h"
+#include "buttons.h"
 #include "html_main.h"
 #include "html_ota.h"
 
@@ -43,6 +46,9 @@ void blinkFlashFast(int count = 3, int onMs = 80, int offMs = 80);
 void signalNewRollLoaded();
 
 // persistence.ino
+void loadFilmParams();
+void saveFilmParams();
+void resetFilmParams();
 void loadAppSettings();
 void saveAppSettings();
 void saveRollState();
@@ -50,7 +56,7 @@ void loadRollState();
 
 // camera.ino
 bool initCamera();
-const FilmPreset* findFilm(const String& id);
+int findFilmIndex(const String& id);
 void applyFilmLook(const String& id);
 void applyCurrentFilmLook();
 
@@ -59,6 +65,11 @@ bool initSD();
 void startRoll(const String& film);
 bool developCurrentRoll(String& rollDirName, String& developedJson, String& error);
 String captureAndSave();
+
+// controls.ino
+void initControls();
+void pollControls();
+void prepareForRestart();
 
 // handlers.ino
 void registerRoutes();
@@ -75,10 +86,14 @@ int  digitalSeq       = 0;   // highest digital_N index used
 bool sdCardOK         = false;
 bool wifiConnected    = false;
 
-// Shutter button state
-unsigned long lastShutterTime   = 0;
-unsigned long shutterPressStart = 0;
-bool longPressHandled = false;
+// Buttons (active LOW)
+Button shutterBtn = { (uint8_t)SHUTTER_BTN_PIN, 0, false };
+#if FEATURE_BTN_FILM
+Button filmBtn    = { (uint8_t)FILM_BTN_PIN,    0, false };
+#endif
+
+// Active film presets (loaded from NVS, defaults in films.h)
+FilmParams filmParams[FILM_COUNT];
 
 // App settings (persisted in NVS)
 bool   digitalMode  = false;
@@ -101,7 +116,7 @@ void setup() {
   digitalWrite(LED_FLASH_PIN, LOW);
   pinMode(STATUS_LED_PIN, OUTPUT);
   digitalWrite(STATUS_LED_PIN, HIGH);
-  pinMode(SHUTTER_BTN_PIN, INPUT_PULLUP);
+  initControls();
 
   blinkStep(1, 250, 250);  // setup entered
 
@@ -112,6 +127,7 @@ void setup() {
 
   // Load persisted settings
   loadAppSettings();
+  loadFilmParams();
   Serial.printf("Mode: %s | AP: %s\n", digitalMode ? "digital" : "analog", apSsid.c_str());
 
   // WiFi AP — start immediately so it's always reachable
@@ -160,65 +176,5 @@ void setup() {
 // ============================================================
 void loop() {
   if (wifiConnected) server.handleClient();
-
-  // Physical shutter button (active LOW with pull-up)
-  bool pressed = (digitalRead(SHUTTER_BTN_PIN) == LOW);
-  unsigned long now = millis();
-
-  if (pressed) {
-    if (shutterPressStart == 0) {
-      // Record the moment the button went down
-      shutterPressStart = now;
-      longPressHandled  = false;
-    }
-  } else if (shutterPressStart > 0) {
-    // Button released — decide short vs long press
-    unsigned long pressDuration = now - shutterPressStart;
-    shutterPressStart = 0;
-
-    // Ignore bounces shorter than DEBOUNCE_MS
-    if (pressDuration < DEBOUNCE_MS) {
-      longPressHandled = false;
-      return;
-    }
-
-    if (!digitalMode && pressDuration >= LONG_PRESS_MS) {
-      // ── LONG PRESS: develop current roll and reload same film,
-      //               OR load a random film if no roll is loaded ──
-      Serial.println("Long press detected!");
-      lastShutterTime = now;
-      if (rollFilm == "") {
-        // No roll loaded — load a random one
-        String pick = FILMS[esp_random() % FILM_COUNT].id;
-        startRoll(pick);
-        Serial.printf("Long press: no roll loaded, started random %s roll\n", pick.c_str());
-      } else if (!rollDeveloped && rollFrames > 0) {
-        String previousFilm = rollFilm;
-        String rollDirName, developed, error;
-        if (developCurrentRoll(rollDirName, developed, error)) {
-          startRoll(previousFilm);
-          Serial.printf("Long press: developed roll, loaded new %s roll\n", previousFilm.c_str());
-        } else {
-          Serial.printf("Long press develop failed: %s\n", error.c_str());
-          blinkStatusWarning(3, 100, 100);
-        }
-      } else {
-        // Nothing to develop — warn with LED
-        blinkStatusWarning(3, 100, 100);
-      }
-    } else {
-      // ── SHORT PRESS: capture ──
-      if (now - lastShutterTime >= DEBOUNCE_MS) {
-        lastShutterTime = now;
-        Serial.println("Shutter pressed!");
-        if (!digitalMode && rollFilm == "") {
-          blinkStatusWarning(3, 100, 100);   // no film loaded warning
-        } else {
-          captureAndSave();
-        }
-      }
-    }
-
-    longPressHandled = false;
-  }
+  pollControls();
 }

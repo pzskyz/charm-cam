@@ -59,24 +59,26 @@ bool initCamera() {
 // FILM LOOK
 // ============================================================
 
-const FilmPreset* findFilm(const String& id) {
+// Index of a film id in the film table, or -1 if unknown.
+int findFilmIndex(const String& id) {
   for (int i = 0; i < FILM_COUNT; i++) {
-    if (id == FILMS[i].id) return &FILMS[i];
+    if (id == FILM_DEFAULTS[i].id) return i;
   }
-  return nullptr;
+  return -1;
 }
 
 // Push a film preset into the sensor ISP. Unknown ids fall back to the default.
 void applyFilmLook(const String& id) {
   sensor_t* s = esp_camera_sensor_get();
   if (!s) return;
-  const FilmPreset* f = findFilm(id);
-  if (!f) f = findFilm(DEFAULT_FILM_ID);
-  s->set_brightness(s, f->brightness);
-  s->set_saturation(s, f->saturation);
-  s->set_contrast(s, f->contrast);
-  s->set_special_effect(s, f->effect);
-  Serial.printf("Film look applied: %s\n", f->id);
+  int idx = findFilmIndex(id);
+  if (idx < 0) idx = findFilmIndex(DEFAULT_FILM_ID);
+  const FilmParams& f = filmParams[idx];
+  s->set_brightness(s, f.brightness);
+  s->set_saturation(s, f.saturation);
+  s->set_contrast(s, f.contrast);
+  s->set_special_effect(s, f.effect);
+  Serial.printf("Film look applied: %s\n", FILM_DEFAULTS[idx].id);
 }
 
 // Apply the look that matches the current mode / loaded roll.

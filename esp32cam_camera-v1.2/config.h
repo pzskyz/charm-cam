@@ -14,6 +14,22 @@
 #define LED_FLASH_PIN    GPIO_NUM_4       // Onboard flash LED
 #define STATUS_LED_PIN   GPIO_NUM_33      // Onboard red status LED (active LOW)
 
+// ------------------------------------------------------------
+// OPTIONAL HARDWARE — set to 0 if the part is not fitted
+// ------------------------------------------------------------
+
+// Film / mode button: tact switch between FILM_BTN_PIN and GND.
+//   short press : next film (blocked while a roll is in progress)
+//   long press  : toggle analog / digital mode
+// GPIO12 is a strapping pin: it must be LOW (or floating) at power-on, or the
+// ESP32 fails to boot (1.8 V flash select). The firmware only enables the
+// internal pull-up after boot, and releases it before every software restart.
+// Do NOT hold the button while powering on, and do not add an external pull-up.
+#ifndef FEATURE_BTN_FILM
+#define FEATURE_BTN_FILM   1
+#endif
+#define FILM_BTN_PIN       GPIO_NUM_12
+
 // Camera model: AI-THINKER
 #define PWDN_GPIO_NUM    32
 #define RESET_GPIO_NUM   -1
@@ -35,7 +51,7 @@
 // Roll / button constants
 #define ROLL_SIZE       36
 #define DEBOUNCE_MS     50      // ignore bounces shorter than this (ms)
-#define LONG_PRESS_MS   2000    // hold >= this to trigger develop
+#define LONG_PRESS_MS   2000    // hold >= this for the long-press action
 
 // JPEG save rotation (EXIF orientation tag injected at save time — no decode overhead)
 //   1 = no rotation (default)

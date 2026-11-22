@@ -47,3 +47,32 @@ void loadRollState() {
       rollDeveloped ? "developed" : "shooting", rollCount);
   }
 }
+
+// ------------------------------------------------------------
+// Film preset table
+// Only the numeric parameters are stored (as one blob). Ids come from
+// FILM_DEFAULTS, so the blob is valid only if its size matches the
+// current table; otherwise (first boot, or films added/removed in a
+// new firmware) the factory defaults are used.
+// ------------------------------------------------------------
+
+void resetFilmParams() {
+  for (int i = 0; i < FILM_COUNT; i++) filmParams[i] = FILM_DEFAULTS[i].params;
+}
+
+void loadFilmParams() {
+  resetFilmParams();
+  prefs.begin("films", true);
+  size_t n = prefs.getBytesLength("params");
+  if (n == sizeof(filmParams)) {
+    prefs.getBytes("params", filmParams, sizeof(filmParams));
+    Serial.println("Film presets loaded from NVS");
+  }
+  prefs.end();
+}
+
+void saveFilmParams() {
+  prefs.begin("films", false);
+  prefs.putBytes("params", filmParams, sizeof(filmParams));
+  prefs.end();
+}

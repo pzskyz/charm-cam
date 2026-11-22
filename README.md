@@ -163,6 +163,7 @@ All case files live in [3D Files/](3D%20Files/) — ready-to-print meshes plus t
 ### Pin usage
 
 - **GPIO13**: shutter button
+- **GPIO12**: film / mode button (optional, `FEATURE_BTN_FILM` in `config.h`)
 - **GPIO4**: flash LED
 - **GPIO33**: red status LED (active LOW)
 
@@ -187,6 +188,17 @@ All case files live in [3D Files/](3D%20Files/) — ready-to-print meshes plus t
 - **Short press**: capture immediately
 - **Long press (2 seconds)** in analog mode: develop the current roll and automatically load a new roll of the same film
 - If no film is loaded in analog mode, the status LED blinks 3 times as a warning
+
+### Film / mode button (optional, GPIO12)
+
+A second tact switch between **GPIO12 and GND** (no external resistor). Set `FEATURE_BTN_FILM` to `0` in `config.h` if it is not fitted.
+
+- **Short press**: load the next film (new roll). The red LED blinks N times (N = film number in the list), then the flash LED lights for 1 s. Ignored (3 red blinks) in digital mode or while a roll is in progress — develop it first with a long press on the shutter.
+- **Long press (2 seconds)**: toggle analog / digital mode. Flash LED: 1 long blink = analog, 2 short blinks = digital.
+
+> GPIO12 is an ESP32 strapping pin. **Do not hold the button while powering on**, and do not add an external pull-up, or the board will not boot.
+
+Film looks are defined in firmware (`films.h`) and applied by the camera itself, so they work without opening the web UI. The active preset table is stored in NVS and falls back to the factory defaults in `films.h`.
 
 ## Storage layout
 
