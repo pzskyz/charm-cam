@@ -2,6 +2,7 @@ import 'package:charm_cam_app/link/camera_link.dart';
 import 'package:charm_cam_app/link/mock_camera.dart';
 import 'package:charm_cam_app/main.dart';
 import 'package:charm_cam_app/films_data.dart';
+import 'package:charm_cam_app/look/sensor_look.dart';
 import 'package:charm_cam_app/protocol.dart';
 import 'package:charm_cam_app/transfer/photo_saver.dart';
 import 'package:charm_cam_app/transfer/photo_source.dart';
@@ -32,6 +33,7 @@ TransferController ctl(CameraLink l, MemSaver s, RecJoiner j, {PhotoRef? failOn}
         link: l, joiner: j, saver: s, sourceFactory: () => MockPhotoSource(failOn: failOn));
 
 void main() {
+  lookTests();
   test('status JSON round-trip and hint', () {
     const s = CamStatus(film: 'kodak', frames: 12, bonds: 1, res: CmdResult.blocked);
     final p = CamStatus.parse(s.toJson().codeUnits)!;
@@ -115,10 +117,14 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('error')), findsOneWidget);
 
-    await t.scrollUntilVisible(find.byKey(const Key('edit-presets')), 300);
-    await t.tap(find.byKey(const Key('edit-presets')));
+    await t.scrollUntilVisible(find.byKey(const Key('edit-presets')), 300, scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('edit-presets')), warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect(find.text('Film presets'), findsOneWidget);
     await t.tap(find.byKey(const Key('preset-natural')));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(ListView).first, const Offset(0, -300));
     await t.pumpAndSettle();
     await t.drag(find.byType(Slider).first, const Offset(300, 0));
     await t.pumpAndSettle();
@@ -172,4 +178,50 @@ void main() {
 class _FailJoiner extends RecJoiner {
   @override
   Future<void> join(String ssid, String pass) async => throw 'nope';
+}
+
+Uint8List px(int r, int g, int b) => Uint8List.fromList([r, g, b, 255]);
+
+void lookTests() {
+  group('sensor look preview', () {
+    test('neutral preset leaves pixels (almost) unchanged', () {
+      final p = px(120, 80, 200);
+      applySensorLook(p, const FilmParams(0, 0, 0, 0));
+      expect((p[0] - 120).abs() <= 2 && (p[1] - 80).abs() <= 2 && (p[2] - 200).abs() <= 2, isTrue);
+    });
+    test('grayscale effect removes colour', () {
+      final p = px(200, 40, 90);
+      applySensorLook(p, const FilmParams(0, 0, 0, 2));
+      expect((p[0] - p[1]).abs() <= 1 && (p[1] - p[2]).abs() <= 1, isTrue);
+    });
+    test('negative inverts', () {
+      final p = px(100, 100, 100);
+      applySensorLook(p, const FilmParams(0, 0, 0, 1));
+      expect((p[0] - 155).abs() <= 2, isTrue);
+    });
+    test('sepia is warm, blue effect is cool', () {
+      final a = px(128, 128, 128), b = px(128, 128, 128);
+      applySensorLook(a, const FilmParams(0, 0, 0, 6));
+      applySensorLook(b, const FilmParams(0, 0, 0, 5));
+      expect(a[0] > a[2], isTrue);
+      expect(b[2] > b[0], isTrue);
+    });
+    test('brightness, exposure and warm white balance move the picture', () {
+      final base = px(100, 100, 100), bright = px(100, 100, 100), warm = px(100, 100, 100), ae = px(100, 100, 100);
+      applySensorLook(base, const FilmParams(0, 0, 0, 0));
+      applySensorLook(bright, const FilmParams(2, 0, 0, 0));
+      applySensorLook(warm, const FilmParams(0, 0, 0, 0, 2));
+      applySensorLook(ae, const FilmParams(0, 0, 0, 0, 0, 2));
+      expect(bright[1] > base[1], isTrue);
+      expect(ae[1] > base[1], isTrue);
+      expect(warm[0] > warm[2], isTrue);
+    });
+    test('every factory film renders without error', () {
+      for (final f in factoryFilms) {
+        final p = px(90, 140, 60);
+        applySensorLook(p, f.factory);
+        expect(p[3], 255);
+      }
+    });
+  });
 }

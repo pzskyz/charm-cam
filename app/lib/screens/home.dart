@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import '../link/camera_link.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
+import '../look/film_strip.dart';
+import '../look/samples.dart';
 import 'presets.dart';
 import 'transfer.dart';
 
 typedef TransferFactory = TransferController Function(CameraLink link);
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.link, required this.transferFactory});
+  HomeScreen({super.key, required this.link, required this.transferFactory});
   final CameraLink link;
+  final library = SampleLibrary();
   final TransferFactory transferFactory;
 
   @override
@@ -26,7 +29,7 @@ class HomeScreen extends StatelessWidget {
               ),
           ]),
           body: switch (link.state) {
-            LinkState.connected => _Connected(link: link, transferFactory: transferFactory),
+            LinkState.connected => _Connected(link: link, transferFactory: transferFactory, library: library),
             LinkState.connecting => const Center(child: CircularProgressIndicator()),
             LinkState.disconnected => _Disconnected(link: link),
           },
@@ -78,8 +81,9 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory});
+  const _Connected({required this.link, required this.transferFactory, required this.library});
   final CameraLink link;
+  final SampleLibrary library;
   final TransferFactory transferFactory;
 
   @override
@@ -128,22 +132,22 @@ class _Connected extends StatelessWidget {
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final f in link.films)
-          ChoiceChip(
-            key: Key('film-$f'),
-            label: Text(f),
-            selected: s.film == f,
-            onSelected: s.digital ? null : (_) => link.command('film:$f'),
-          ),
-      ]),
+      FilmStrip(
+        library: library,
+        sample: samples.first,
+        films: link.films,
+        presets: link.presets,
+        selectedId: s.film.isEmpty ? null : s.film,
+        enabled: !s.digital,
+        onTap: (id) => link.command('film:$id'),
+      ),
       const SizedBox(height: 16),
       OutlinedButton.icon(
         key: const Key('edit-presets'),
         icon: const Icon(Icons.tune),
         label: const Text('Edit film presets'),
         onPressed: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => PresetsScreen(link: link))),
+            .push(MaterialPageRoute<void>(builder: (_) => PresetsScreen(link: link, library: library))),
       ),
       const SizedBox(height: 8),
       _TransferTile(link: link, factory: transferFactory),
