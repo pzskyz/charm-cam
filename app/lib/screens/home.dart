@@ -6,6 +6,7 @@ import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
 import '../develop/develop_tab.dart';
 import '../develop/export_history.dart';
+import '../store/catalog.dart';
 import '../develop/photo_picker.dart';
 import '../look/look_store.dart';
 import '../presets/preset_store.dart';
@@ -28,7 +29,9 @@ class HomeScreen extends StatefulWidget {
     required this.picker,
     required this.saver,
     this.history,
+    this.catalog,
   });
+  final CatalogRepo? catalog;
   final ExportHistory? history;
   final CameraLink link;
   final TransferFactory transferFactory;
@@ -73,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: link.reconnecting ? 'Reconnecting…' : 'Looking for the camera…')),
               LinkState.disconnected => _Disconnected(link: link),
             },
-            PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver, history: widget.history),
+            PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver, history: widget.history, catalog: widget.catalog),
             DevelopTab(presets: widget.presets, picker: widget.picker, saver: widget.saver, history: widget.history),
           ]),
           bottomNavigationBar: NavigationBar(

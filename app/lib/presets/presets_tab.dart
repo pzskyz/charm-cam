@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
 import '../develop/export_history.dart';
+import '../store/catalog.dart';
+import '../store/store_screen.dart';
 import '../develop/export_preset.dart';
 import '../develop/photo_edit_screen.dart';
 import '../develop/photo_picker.dart';
@@ -13,7 +15,8 @@ import 'thumb_cache.dart';
 
 /// Browse the whole preset library: search, filter by brand / style, sort by priority.
 class PresetsTab extends StatefulWidget {
-  const PresetsTab({super.key, required this.presets, required this.library, required this.picker, required this.saver, this.history});
+  const PresetsTab({super.key, required this.presets, required this.library, required this.picker, required this.saver, this.history, this.catalog});
+  final CatalogRepo? catalog;
   final ExportHistory? history;
   final PresetStore presets;
   final SampleLibrary library;
@@ -149,6 +152,17 @@ class _PresetsTabState extends State<PresetsTab> {
               PopupMenuItem(value: PresetSort.newest, child: Text('Newest first')),
             ],
           ),
+          if (widget.catalog != null)
+            IconButton(
+              key: const Key('open-store'),
+              tooltip: 'Store',
+              icon: const Icon(Icons.storefront_outlined),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => StoreScreen(repo: widget.catalog!, presets: widget.presets, library: widget.library)));
+                _ensure();
+              },
+            ),
           IconButton(key: const Key('preset-from-ref'), tooltip: 'From a reference photo', icon: const Icon(Icons.auto_fix_high), onPressed: _fromReference),
           IconButton(
             key: const Key('preset-backup'),

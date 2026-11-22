@@ -39,6 +39,12 @@ class PresetStore extends ChangeNotifier {
       } catch (_) {/* skip a corrupt entry */}
     }
     try {
+      final ins = jsonDecode(p.getString(_installedKey) ?? '{}') as Map<String, dynamic>;
+      for (final e in ins.entries) {
+        _installed[e.key] = e.value as String;
+      }
+    } catch (_) {}
+    try {
       final st = jsonDecode(p.getString(_statsKey) ?? '{}') as Map<String, dynamic>;
       for (final e in st.entries) {
         _stats[e.key] = PresetStat.fromJson(e.value as List);
@@ -48,6 +54,8 @@ class PresetStore extends ChangeNotifier {
 
   static const _userKey = 'presets.user';
   static const _statsKey = 'presets.stats';
+  static const _installedKey = 'presets.installed';
+  final _installed = <String, String>{}; // store id -> user preset id
   final LookStore _looks;
   final SharedPreferences? _prefs;
   final _user = <Preset>[];
@@ -91,9 +99,10 @@ class PresetStore extends ChangeNotifier {
   }
 
   /// Adds a new user preset; never touches a built-in one.
-  Future<Preset> create({required String name, required FilmLook look, Set<String> tags = const {}, String desc = ''}) async {
+  Future<Preset> create({required String name, required FilmLook look, Set<String> tags = const {}, String desc = '', String author = ''}) async {
     final p = Preset(
       id: _newId(),
+      author: author,
       name: name.trim().isEmpty ? 'My preset' : name.trim(),
       tags: tags.where((t) => t != 'Mine').toSet(),
       look: look,
@@ -130,6 +139,17 @@ class PresetStore extends ChangeNotifier {
     notifyListeners();
     await _saveUser();
     return p;
+  }
+
+  /// True while the copy of a store preset still exists on this phone.
+  bool isInstalled(String storeId) => _installed[storeId] != null && byId(_installed[storeId]!) != null;
+
+  /// Adds a store preset to the user's own presets (a copy; the store is never touched).
+  Future<Preset> install(Preset p, String storeId) async {
+    final c = await create(name: p.name, look: p.look, tags: p.tags, desc: p.desc, author: p.author);
+    _installed[storeId] = c.id;
+    await _prefs?.setString(_installedKey, jsonEncode(_installed));
+    return c;
   }
 
   static const bundleFormat = 'charmcam.presets';

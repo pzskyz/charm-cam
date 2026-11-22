@@ -47,6 +47,7 @@ reset is not confirmed (manual Connect works).
 - Sharing: *Copy as JSON* on a preset (`charmcam.preset` v1); the top bar of the Presets tab has
   **Back up** (copies all own presets, favourites and intensities as `charmcam.presets` v1) and **Import**
   (accepts a single preset or a backup). Imports always create new presets.
+- **Store** (shop icon in the Presets tab): reads `catalog/catalog.json` from this repo (`lib/store/`), shows thumbnails rendered on-device, and **Get** adds a copy to My presets. Works offline from the last saved list. Format and how to contribute: [`../catalog/README.md`](../catalog/README.md). Catalog entries are untrusted: bad ones are skipped and values are clamped.
 - Exported photos are also kept in the app (list in the Develop tab); the OS may clear them.
 
 ## Build and test

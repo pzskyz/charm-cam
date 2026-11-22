@@ -72,13 +72,19 @@ class Preset {
     if (name.isEmpty || name.length > 60) throw const FormatException('Preset has no valid name');
     final look = j['look'];
     if (look is! Map<String, dynamic>) throw const FormatException('Preset has no look');
+    final FilmLook parsed;
+    try {
+      parsed = FilmLook.fromMap(look).sanitized();
+    } catch (_) {
+      throw const FormatException('Preset look is damaged');
+    }
     return Preset(
       id: newId,
       name: name,
       author: (j['author'] as String? ?? '').trim(),
       desc: (j['desc'] as String? ?? '').trim(),
       tags: {for (final t in (j['tags'] as List? ?? const [])) if (t is String && t.length <= 24) t}.take(8).toSet(),
-      look: FilmLook.fromMap(look),
+      look: parsed,
       created: DateTime.now().millisecondsSinceEpoch,
     );
   }

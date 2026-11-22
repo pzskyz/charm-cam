@@ -174,6 +174,25 @@ class FilmLook {
     );
   }
 
+  /// Same look with every value forced into its valid range, for recipes that
+  /// come from outside the app (store, imports).
+  FilmLook sanitized() {
+    double c(double v, double lo, double hi) => v.isNaN ? lo : v.clamp(lo, hi).toDouble();
+    Band b(Band x) => Band(c(x.hue, -1, 1), c(x.sat, -1, 1), c(x.lum, -1, 1));
+    List<Pt> pts(List<Pt> l) =>
+        [for (final p in l.take(16)) Pt(c(p.x, 0, 1), c(p.y, 0, 1))];
+    return FilmLook(
+      exposure: c(exposure, -1, 1), contrast: c(contrast, -1, 1), highlights: c(highlights, -1, 1),
+      shadows: c(shadows, -1, 1), fade: c(fade, 0, 1), saturation: c(saturation, -1, 1), vibrance: c(vibrance, -1, 1),
+      bands: [for (final x in bands.take(8)) b(x)], temp: c(temp, -1, 1), tint: c(tint, -1, 1),
+      shadowTint: shadowTint & 0xFFFFFF, shadowAmt: c(shadowAmt, 0, 1),
+      highlightTint: highlightTint & 0xFFFFFF, highlightAmt: c(highlightAmt, 0, 1), balance: c(balance, -1, 1),
+      mono: mono, mixR: c(mixR, -2, 2), mixG: c(mixG, -2, 2), mixB: c(mixB, -2, 2),
+      curveR: pts(curveR), curveG: pts(curveG), curveB: pts(curveB),
+      grain: c(grain, 0, 1), grainSize: c(grainSize, 0, 1), vignette: c(vignette, 0, 1),
+    );
+  }
+
   static FilmLook fromJson(String s) => fromMap(jsonDecode(s) as Map<String, dynamic>);
 
   @override

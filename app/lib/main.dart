@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'develop/export_history.dart';
 import 'presets/preset_store.dart';
+import 'store/catalog.dart';
 import 'screens/home.dart';
 import 'transfer/photo_saver.dart';
 import 'transfer/photo_source.dart';
@@ -27,12 +28,14 @@ Future<void> main() async {
   final looks = LookStore(prefs);
   final presets = PresetStore(looks, prefs);
   final docs = await getApplicationDocumentsDirectory();
+  final catalog = CatalogRepo(HttpCatalogSource(), prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
   runApp(_useMock
     ? CharmCamApp(
         looks: looks,
         presets: presets,
         history: history,
+        catalog: catalog,
         link: MockCameraLink(),
         transferFactory: (l) => TransferController(
             link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf),
@@ -41,6 +44,7 @@ Future<void> main() async {
         looks: looks,
         presets: presets,
         history: history,
+        catalog: catalog,
         link: BleCameraLink(),
         transferFactory: (l) => TransferController(
             link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf),
@@ -62,7 +66,9 @@ class CharmCamApp extends StatelessWidget {
     required this.picker,
     required this.saver,
     this.history,
+    this.catalog,
   });
+  final CatalogRepo? catalog;
   final ExportHistory? history;
 
   /// Stores, picker and saver default to in-memory / real ones (tests override them).
@@ -73,6 +79,7 @@ class CharmCamApp extends StatelessWidget {
     LookStore? looks,
     PresetStore? presets,
     ExportHistory? history,
+    CatalogRepo? catalog,
     PhotoPicker? picker,
     PhotoSaver? saver,
   }) {
@@ -84,6 +91,7 @@ class CharmCamApp extends StatelessWidget {
       looks: l,
       presets: presets ?? PresetStore(l),
       history: history,
+      catalog: catalog,
       picker: picker ?? AndroidPhotoPicker(),
       saver: saver ?? GallerySaver(),
     );
@@ -102,6 +110,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, picker: picker, saver: saver),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, picker: picker, saver: saver),
       );
 }
