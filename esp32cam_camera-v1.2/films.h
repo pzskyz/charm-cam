@@ -61,10 +61,10 @@ static const FilmPreset FILM_DEFAULTS[] = {
   { "fuji",      {  0,  1,  0,  0, 4,  0, -1, 0 } },   // cool, clean
   { "cinestill", {  0,  1,  1,  0, 4, -1,  4, 0 } },   // cool night look, grainy
   { "golden",    {  1,  1,  0,  0, 2,  1, -1, 0 } },   // golden hour
-  { "overcast",  {  0, -1,  0,  0, 4,  0, -1, 0 } },   // flat and cool
+  { "chrome",    {  0, -1,  0,  0, 4,  0, -1, 0 } },   // flat and cool
   { "lomo",      { -1,  2,  2,  0, 3, -1, -1, 0 } },   // crushed, saturated
   { "bleach",    {  0, -2,  2,  0, 0,  0, -1, 0 } },   // bleach bypass
-  { "dream",     {  2,  0, -2,  0, 2,  2, -1, 0 } },   // hazy, bright
+  { "astia",     {  2,  0, -2,  0, 2,  2, -1, 0 } },   // hazy, bright
   { "polaroid",  {  1,  1, -1,  0, 2,  1, -1, 0 } },   // warm instant film
   // black & white / toned
   { "hp5",       {  0, -2,  0,  2, 0,  0, -1, 0 } },   // soft grey

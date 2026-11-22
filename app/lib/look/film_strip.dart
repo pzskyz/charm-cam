@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../films_data.dart';
 import '../protocol.dart';
+import 'film_look.dart';
 import 'look_view.dart';
+import 'looks_data.dart';
 import 'samples.dart';
 
 /// Horizontal strip of film thumbnails: every film rendered on [sample] with its
@@ -18,6 +20,7 @@ class FilmStrip extends StatelessWidget {
     this.keyPrefix = 'film-',
     this.edited = const {},
     this.enabled = true,
+    this.looks = const {},
   });
 
   final SampleLibrary library;
@@ -29,6 +32,7 @@ class FilmStrip extends StatelessWidget {
   final String keyPrefix;
   final Set<String> edited; // ids with unsaved changes
   final bool enabled;
+  final Map<String, FilmLook> looks; // overrides of defaultLooks by film id
 
   String _name(String id) => factoryFilms.where((f) => f.id == id).firstOrNull?.name ?? id;
 
@@ -61,7 +65,7 @@ class FilmStrip extends StatelessWidget {
                   ClipRRect(
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
                     child: i < presets.length
-                        ? LookView(library: library, sample: sample, params: presets[i], width: 160)
+                        ? LookView(library: library, sample: sample, params: presets[i], look: looks[id] ?? lookFor(id), width: 160)
                         : const SizedBox(height: 80),
                   ),
                   Padding(

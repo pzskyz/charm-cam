@@ -1,18 +1,27 @@
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import '../protocol.dart';
+import 'film_engine.dart';
+import 'film_look.dart';
 import 'sensor_look.dart';
 
 class Sample {
-  final String id, name, asset;
-  const Sample(this.id, this.name, this.asset);
+  final String id, name, asset, group;
+  const Sample(this.id, this.name, this.asset, this.group);
 }
 
+/// Real CC0 photos (see assets/samples/CREDITS.md), three per light level.
+const sampleGroups = ['Bright', 'Neutral', 'Dark'];
 const samples = <Sample>[
-  Sample('landscape', 'Landscape', 'assets/samples/landscape.jpg'),
-  Sample('portrait', 'Portrait', 'assets/samples/portrait.jpg'),
-  Sample('night', 'Night', 'assets/samples/night.jpg'),
-  Sample('chart', 'Colours', 'assets/samples/chart.jpg'),
+  Sample('bright_1', 'Beach', 'assets/samples/bright_1.jpg', 'Bright'),
+  Sample('bright_2', 'Houses', 'assets/samples/bright_2.jpg', 'Bright'),
+  Sample('bright_3', 'Tulips', 'assets/samples/bright_3.jpg', 'Bright'),
+  Sample('neutral_1', 'Portrait', 'assets/samples/neutral_1.jpg', 'Neutral'),
+  Sample('neutral_2', 'Forest', 'assets/samples/neutral_2.jpg', 'Neutral'),
+  Sample('neutral_3', 'Arch', 'assets/samples/neutral_3.jpg', 'Neutral'),
+  Sample('dark_1', 'Night street', 'assets/samples/dark_1.jpg', 'Dark'),
+  Sample('dark_2', 'Dusk', 'assets/samples/dark_2.jpg', 'Dark'),
+  Sample('dark_3', 'Sunset', 'assets/samples/dark_3.jpg', 'Dark'),
 ];
 
 /// Decoded sample photos (RGBA) at a few widths, rendered with a preset on demand.
@@ -33,10 +42,11 @@ class SampleLibrary {
   }
 
   /// The sample as the camera would have produced it with [params].
-  Future<ui.Image> render(Sample s, FilmParams params, {int width = 480}) async {
+  Future<ui.Image> render(Sample s, FilmParams params, {FilmLook? look, int width = 480}) async {
     final src = await _load(s, width);
     final px = Uint8List.fromList(src.rgba);
     applySensorLook(px, params);
+    if (look != null) applyFilmLook(px, src.w, src.h, look);
     final done = await ImmutableBuffer.fromUint8List(px);
     final desc = ui.ImageDescriptor.raw(done,
         width: src.w, height: src.h, pixelFormat: ui.PixelFormat.rgba8888);

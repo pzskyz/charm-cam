@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../films_data.dart';
 import '../link/camera_link.dart';
+import '../look/develop_editor.dart';
+import '../look/film_look.dart';
 import '../look/film_strip.dart';
+import '../look/looks_data.dart';
 import '../look/look_view.dart';
 import '../look/samples.dart';
 import '../protocol.dart';
@@ -19,6 +22,8 @@ class _PresetsScreenState extends State<PresetsScreen> {
   late List<FilmParams> draft = List.of(widget.link.presets);
   late String selected = widget.link.films.isEmpty ? '' : widget.link.films.first;
   Sample sample = samples.first;
+  final looks = <String, FilmLook>{}; // phone-side develop overrides (per film id)
+  FilmLook get look => looks[selected] ?? lookFor(selected);
   bool saving = false;
 
   int get index => widget.link.films.indexOf(selected);
@@ -67,17 +72,21 @@ class _PresetsScreenState extends State<PresetsScreen> {
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 240),
-              child: LookView(library: widget.library, sample: sample, params: p),
+              child: LookView(library: widget.library, sample: sample, params: p, look: look),
             ),
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: SegmentedButton<Sample>(
-            showSelectedIcon: false,
-            segments: [for (final s in samples) ButtonSegment(value: s, label: Text(s.name, style: const TextStyle(fontSize: 12)))],
-            selected: {sample},
-            onSelectionChanged: (v) => setState(() => sample = v.first),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Wrap(spacing: 6, runSpacing: 0, children: [
+            for (final g in sampleGroups)
+              for (final x in samples.where((x) => x.group == g))
+                ChoiceChip(
+                  key: Key('sample-${x.id}'),
+                  label: Text('$g · ${x.name}', style: const TextStyle(fontSize: 11)),
+                  selected: x == sample,
+                  onSelected: (_) => setState(() => sample = x),
+                ),
+          ]),
         ),
         FilmStrip(
           library: widget.library,
@@ -86,6 +95,7 @@ class _PresetsScreenState extends State<PresetsScreen> {
           presets: draft,
           selectedId: selected,
           keyPrefix: 'preset-',
+          looks: looks,
           edited: edited,
           onTap: (id) => setState(() => selected = id),
         ),
@@ -95,6 +105,10 @@ class _PresetsScreenState extends State<PresetsScreen> {
             subtitle: Text(factoryFilms.where((f) => f.id == selected).firstOrNull?.desc ?? ''),
             trailing: TextButton(onPressed: restoreFactory, child: const Text('Restore film')),
           ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text('Camera sensor (baked into the JPEG)', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
           _slider('Brightness', p.brightness, -2, 2, (v) => change((x) => x.copyWith(brightness: v))),
           _slider('Saturation', p.saturation, -2, 2, (v) => change((x) => x.copyWith(saturation: v))),
           _slider('Contrast', p.contrast, -2, 2, (v) => change((x) => x.copyWith(contrast: v))),
@@ -103,6 +117,11 @@ class _PresetsScreenState extends State<PresetsScreen> {
               valueText: p.gain < 0 ? 'default' : '${2 << p.gain}x'),
           _dropdown('Effect', p.effect, effectNames, (v) => change((x) => x.copyWith(effect: v))),
           _dropdown('White balance', p.wb, wbNames, (v) => change((x) => x.copyWith(wb: v))),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Text('Phone develop (applied when photos are downloaded)', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          DevelopEditor(look: look, onChanged: (l) => setState(() => looks[selected] = l)),
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(

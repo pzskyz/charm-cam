@@ -1,0 +1,205 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'film_look.dart';
+
+/// Applies a [FilmLook] to RGBA pixels in place.
+/// Stages: tone + white balance + channel curves (one LUT per channel) ->
+/// black & white mix OR colour (saturation / vibrance / 8 colour bands) ->
+/// split toning -> vignette -> grain.
+void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7}) {
+  final lutR = Uint8List(256), lutG = Uint8List(256), lutB = Uint8List(256);
+  _buildLuts(L, lutR, lutG, lutB);
+
+  final doColour = !L.mono && (L.saturation != 0 || L.vibrance != 0 || L.hasBands);
+  final shadowC = _rgb(L.shadowTint), highC = _rgb(L.highlightTint);
+  final splitS = L.shadowAmt > 0, splitH = L.highlightAmt > 0;
+  final bandHue = [for (final b in L.bands) b.hue * 30.0];
+  final bandSat = [for (final b in L.bands) b.sat];
+  final bandLum = [for (final b in L.bands) b.lum];
+  final cell = math.max(1, (L.grainSize * 3.0 * w / 640).round());
+  final grainAmt = L.grain * 0.16;
+  final vig = L.vignette;
+  final invW = 1.0 / w, invH = 1.0 / h;
+  final split = 0.5 + L.balance * 0.25;
+
+  for (var y = 0; y < h; y++) {
+    final ny = (y * invH - 0.5) * 2;
+    for (var x = 0; x < w; x++) {
+      final i = (y * w + x) * 4;
+      var r = lutR[px[i]] / 255.0, g = lutG[px[i + 1]] / 255.0, b = lutB[px[i + 2]] / 255.0;
+
+      if (L.mono) {
+        final gray = (L.mixR * r + L.mixG * g + L.mixB * b).clamp(0.0, 1.0);
+        r = g = b = gray;
+        if (splitS || splitH) {
+          // duotone: gradient from the shadow tint to the highlight tint, blended by amount
+          final amt = (L.shadowAmt * (1 - gray) + L.highlightAmt * gray).clamp(0.0, 1.0);
+          final tr = shadowC[0] + (highC[0] - shadowC[0]) * gray;
+          final tg = shadowC[1] + (highC[1] - shadowC[1]) * gray;
+          final tb = shadowC[2] + (highC[2] - shadowC[2]) * gray;
+          r += (tr - r) * amt; g += (tg - g) * amt; b += (tb - b) * amt;
+        }
+      } else if (doColour) {
+        final mx = math.max(r, math.max(g, b)), mn = math.min(r, math.min(g, b));
+        final d = mx - mn;
+        if (d > 1e-5) {
+          double hue;
+          if (mx == r) {
+            hue = ((g - b) / d) % 6;
+          } else if (mx == g) {
+            hue = (b - r) / d + 2;
+          } else {
+            hue = (r - g) / d + 4;
+          }
+          hue *= 60;
+          if (hue < 0) hue += 360;
+          var s = d / mx, v = mx;
+
+          if (L.hasBands) {
+            var k = 7;
+            for (var c = 0; c < 7; c++) {
+              if (hue < bandCentres[c + 1]) {
+                k = c;
+                break;
+              }
+            }
+            final c0 = bandCentres[k], c1 = k == 7 ? 360.0 : bandCentres[k + 1];
+            final t = (hue - c0) / (c1 - c0);
+            final k1 = (k + 1) % 8;
+            final w0 = 1 - t, w1 = t;
+            hue += w0 * bandHue[k] + w1 * bandHue[k1];
+            s *= 1 + w0 * bandSat[k] + w1 * bandSat[k1];
+            v += (w0 * bandLum[k] + w1 * bandLum[k1]) * 0.18 * s;
+          }
+          s *= 1 + L.saturation;
+          if (L.vibrance != 0) s *= 1 + L.vibrance * (1 - s);
+          s = s < 0 ? 0 : (s > 1 ? 1 : s);
+          v = v < 0 ? 0 : (v > 1 ? 1 : v);
+          hue = hue % 360;
+          if (hue < 0) hue += 360;
+
+          // HSV -> RGB
+          final c = v * s;
+          final hp = hue / 60;
+          final xx = c * (1 - ((hp % 2) - 1).abs());
+          final m = v - c;
+          double rr, gg, bb;
+          if (hp < 1) {
+            rr = c; gg = xx; bb = 0;
+          } else if (hp < 2) {
+            rr = xx; gg = c; bb = 0;
+          } else if (hp < 3) {
+            rr = 0; gg = c; bb = xx;
+          } else if (hp < 4) {
+            rr = 0; gg = xx; bb = c;
+          } else if (hp < 5) {
+            rr = xx; gg = 0; bb = c;
+          } else {
+            rr = c; gg = 0; bb = xx;
+          }
+          r = rr + m; g = gg + m; b = bb + m;
+        } else if (L.hasBands || L.saturation != 0) {
+          // neutral pixel: nothing to saturate
+        }
+      }
+
+      if (!L.mono && (splitS || splitH)) {
+        final yl = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (splitS) {
+          var ws = (split - yl) / split;
+          if (ws > 0) {
+            ws = ws * ws * L.shadowAmt;
+            r += (shadowC[0] - 0.5) * ws; g += (shadowC[1] - 0.5) * ws; b += (shadowC[2] - 0.5) * ws;
+          }
+        }
+        if (splitH) {
+          var wh = (yl - split) / (1 - split);
+          if (wh > 0) {
+            wh = wh * wh * L.highlightAmt;
+            r += (highC[0] - 0.5) * wh; g += (highC[1] - 0.5) * wh; b += (highC[2] - 0.5) * wh;
+          }
+        }
+      }
+
+      if (vig > 0) {
+        final nx = (x * invW - 0.5) * 2;
+        final f = 1 - vig * (nx * nx + ny * ny) * 0.45;
+        final ff = f < 0 ? 0.0 : f;
+        r *= ff; g *= ff; b *= ff;
+      }
+
+      if (grainAmt > 0) {
+        final yl = 0.299 * r + 0.587 * g + 0.114 * b;
+        final mid = 1 - (2 * yl - 1) * (2 * yl - 1) * 0.6;
+        final n = _noise(x ~/ cell, y ~/ cell, seed) * grainAmt * mid;
+        r += n; g += n; b += n;
+      }
+
+      px[i] = _b8(r);
+      px[i + 1] = _b8(g);
+      px[i + 2] = _b8(b);
+    }
+  }
+}
+
+int _b8(double v) {
+  final n = (v * 255 + 0.5).floor();
+  return n < 0 ? 0 : (n > 255 ? 255 : n);
+}
+
+List<double> _rgb(int c) => [((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0];
+
+/// Deterministic value noise in -1..1 for an integer cell.
+double _noise(int x, int y, int seed) {
+  var h = (x * 374761393 + y * 668265263 + seed * 1274126177) & 0xFFFFFFFF;
+  h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF;
+  h = (h ^ (h >> 16)) & 0xFFFF;
+  return h / 32767.5 - 1;
+}
+
+void _buildLuts(FilmLook L, Uint8List lr, Uint8List lg, Uint8List lb) {
+  final gain = math.pow(2, L.exposure).toDouble();
+  // White balance shift: temp (+ = amber), tint (+ = magenta)
+  final wr = 1 + 0.16 * L.temp + 0.04 * L.tint;
+  final wg = 1 - 0.10 * L.tint;
+  final wb = 1 - 0.16 * L.temp + 0.04 * L.tint;
+  for (var i = 0; i < 256; i++) {
+    var v = i / 255.0 * gain;
+    v = v < 0 ? 0 : (v > 1 ? 1 : v);
+    // shadows / highlights
+    v += 0.25 * L.shadows * (1 - v) * (1 - v) * (v < 0.5 ? 1 : 0.5);
+    v += 0.25 * L.highlights * v * v;
+    v = v < 0 ? 0 : (v > 1 ? 1 : v);
+    // contrast: blend with a smooth S-curve (negative = flatten)
+    final s = v * v * (3 - 2 * v);
+    v += L.contrast * (s - v);
+    // fade: lifted blacks, slightly dimmed whites
+    if (L.fade > 0) v = L.fade * 0.16 + v * (1 - L.fade * 0.20);
+    v = v < 0 ? 0 : (v > 1 ? 1 : v);
+    lr[i] = _b8(_curve(L.curveR, v) * wr);
+    lg[i] = _b8(_curve(L.curveG, v) * wg);
+    lb[i] = _b8(_curve(L.curveB, v) * wb);
+  }
+}
+
+/// Catmull-Rom style curve through [pts] (x ascending, endpoints implied at 0/1).
+double _curve(List<Pt> pts, double x) {
+  if (pts.isEmpty) return x;
+  final p = <Pt>[if (pts.first.x > 0) const Pt(0, 0), ...pts, if (pts.last.x < 1) const Pt(1, 1)];
+  if (x <= p.first.x) return p.first.y;
+  for (var i = 0; i < p.length - 1; i++) {
+    if (x <= p[i + 1].x) {
+      final x0 = p[i].x, x1 = p[i + 1].x;
+      final t = (x - x0) / (x1 - x0);
+      double slope(int k) {
+        final a = p[math.max(0, k - 1)], b = p[math.min(p.length - 1, k + 1)];
+        return b.x == a.x ? 0 : (b.y - a.y) / (b.x - a.x);
+      }
+      final m0 = slope(i) * (x1 - x0), m1 = slope(i + 1) * (x1 - x0);
+      final t2 = t * t, t3 = t2 * t;
+      final y = (2 * t3 - 3 * t2 + 1) * p[i].y + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p[i + 1].y + (t3 - t2) * m1;
+      return y < 0 ? 0 : (y > 1 ? 1 : y);
+    }
+  }
+  return p.last.y;
+}
