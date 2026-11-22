@@ -213,6 +213,7 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
         presets: store,
         saver: widget.saver,
         history: widget.history,
+        picker: widget.picker,
         initialPresetId: p.id,
         initialStrength: strength,
       ),

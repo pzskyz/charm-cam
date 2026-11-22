@@ -51,7 +51,7 @@ class _DevelopTabState extends State<DevelopTab> {
     final path = await widget.picker.pick();
     if (path == null || !mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => PhotoEditScreen(path: path, presets: widget.presets, saver: widget.saver, history: h)));
+        builder: (_) => PhotoEditScreen(path: path, presets: widget.presets, saver: widget.saver, history: h, picker: widget.picker)));
   }
 
   @override

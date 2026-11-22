@@ -3,6 +3,7 @@ import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
 import '../develop/export_history.dart';
 import '../develop/export_preset.dart';
+import '../develop/photo_edit_screen.dart';
 import '../develop/photo_picker.dart';
 import 'preset.dart';
 import 'preset_detail.dart';
@@ -34,6 +35,19 @@ class _PresetsTabState extends State<PresetsTab> {
     final path = await widget.picker.pick();
     if (path == null || !mounted) return;
     setState(() => sample = Sample.file(path));
+    _ensure();
+  }
+
+  /// Pick a reference photo (the vibe), then your own photo; the editor starts with the fitted look.
+  Future<void> _fromReference() async {
+    final ref = await widget.picker.pick();
+    if (ref == null || !mounted) return;
+    final own = custom ? sample.path : await widget.picker.pick();
+    if (own == null || !mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PhotoEditScreen(
+          path: own, presets: widget.presets, saver: widget.saver, history: widget.history, picker: widget.picker, matchRefPath: ref),
+    ));
     _ensure();
   }
 
@@ -129,6 +143,7 @@ class _PresetsTabState extends State<PresetsTab> {
               PopupMenuItem(value: PresetSort.newest, child: Text('Newest first')),
             ],
           ),
+          IconButton(key: const Key('preset-from-ref'), tooltip: 'Create from a reference photo', icon: const Icon(Icons.auto_fix_high), onPressed: _fromReference),
           IconButton(key: const Key('preset-import'), tooltip: 'Import preset', icon: const Icon(Icons.download_outlined), onPressed: _import),
         ]),
       ),

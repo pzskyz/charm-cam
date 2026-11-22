@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../look/develop.dart';
+import '../look/look_match.dart';
 import 'export_history.dart';
+import 'photo_picker.dart';
 import '../look/develop_editor.dart';
 import '../look/film_look.dart';
 import '../look/live_render.dart';
@@ -23,6 +25,8 @@ class PhotoEditScreen extends StatefulWidget {
     required this.presets,
     required this.saver,
     this.history,
+    this.picker,
+    this.matchRefPath,
     this.bytes,
     this.initialPresetId,
     this.initialStrength,
@@ -32,6 +36,8 @@ class PhotoEditScreen extends StatefulWidget {
   final PresetStore presets;
   final PhotoSaver saver;
   final ExportHistory? history;
+  final PhotoPicker? picker; // enables "match a reference photo"
+  final String? matchRefPath; // start by matching this reference
   final String? initialPresetId;
   final double? initialStrength;
 
@@ -49,6 +55,9 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   FilmLook look = FilmLook.identity;
   double strength = 1.0;
   String? filter;
+  List<String>? matchNotes; // set while the look comes from a reference photo
+  bool matching = false;
+  bool get hasLook => presetId.isNotEmpty || matchNotes != null;
   bool compare = false, dragging = false, exporting = false, loadFailed = false;
   late final LiveRender _live = LiveRender((img) {
     if (!mounted) {
@@ -89,6 +98,8 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       setState(() {});
       _render();
       _makeThumbs(bytes);
+      final ref = widget.matchRefPath;
+      if (ref != null) _matchRef(ref);
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
     }
@@ -108,7 +119,36 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
 
   void _render() => _live.request(look, strength);
 
+  Future<void> _chooseRef() async {
+    final path = await widget.picker?.pick();
+    if (path != null && mounted) await _matchRef(path);
+  }
+
+  Future<void> _matchRef(String refPath) async {
+    final src = _preview;
+    if (src == null) return;
+    setState(() => matching = true);
+    String? err;
+    try {
+      final ref = await loadPreview(await File(refPath).readAsBytes(), maxSide: 800);
+      if (ref == null) throw 'Not a readable image';
+      final m = await matchLookAsync(ref, src);
+      if (!mounted) return;
+      presetId = originalId;
+      look = m.look;
+      strength = 1.0;
+      matchNotes = m.notes;
+      _render();
+    } catch (e) {
+      err = 'Could not read the reference photo: $e';
+    }
+    if (!mounted) return;
+    setState(() => matching = false);
+    if (err != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+  }
+
   void _pick(String id) {
+    matchNotes = null;
     presetId = id;
     final p = id.isEmpty ? null : store.byId(id);
     look = p?.look ?? FilmLook.identity;
@@ -139,13 +179,16 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
 
   Future<void> _saveAsNew() async {
     final base = preset;
-    final n = await askName(context, title: 'Save as new preset', initial: base == null ? 'My preset' : '${base.name} (edited)');
+    final n = await askName(context, title: 'Save as new preset', initial: base == null ? (matchNotes != null ? 'Matched look' : 'My preset') : '${base.name} (edited)');
     if (n == null || !mounted) return;
     final p = await store.create(name: n, look: look, tags: base?.tags ?? const {});
     if (!mounted) return;
     await store.setStrength(p.id, strength);
     if (!mounted) return;
-    setState(() => presetId = p.id);
+    setState(() {
+      presetId = p.id;
+      matchNotes = null;
+    });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved "${p.name}" to My presets')));
   }
 
@@ -160,7 +203,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     super.dispose();
   }
 
-  String _name(String id) => id.isEmpty ? 'Original' : (store.byId(id)?.name ?? id);
+  String _name(String id) => id.isEmpty ? (matchNotes != null ? 'Matched look' : 'Original') : (store.byId(id)?.name ?? id);
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +239,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                         onLongPressCancel: () => setState(() => compare = false),
                         onHorizontalDragStart: (_) => setState(() => dragging = true),
                         onHorizontalDragUpdate: (d) {
-                          if (presetId.isEmpty) return;
+                          if (!hasLook) return;
                           final w = context.size?.width ?? 360;
                           strength = (strength + d.delta.dx / (w * 0.8)).clamp(0.0, 1.0);
                           setState(() {});
@@ -222,7 +265,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                 child: Text(
                                     compare
                                         ? 'Original'
-                                        : dragging || presetId.isNotEmpty
+                                        : dragging || hasLook
                                             ? '${_name(presetId)}${edited ? ' (edited)' : ''} · ${(strength * 100).round()}% · drag to adjust, hold to compare'
                                             : 'Original · pick a preset below',
                                     style: const TextStyle(color: Colors.white, fontSize: 12)),
@@ -290,7 +333,37 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                     ),
                     Expanded(
                       child: ListView(children: [
-                        if (presetId.isNotEmpty)
+                        if (widget.picker != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                            child: OutlinedButton.icon(
+                              key: const Key('match-ref'),
+                              icon: const Icon(Icons.auto_fix_high),
+                              label: const Text('Match the vibe of another photo'),
+                              onPressed: matching ? null : _chooseRef,
+                            ),
+                          ),
+                        if (matchNotes != null)
+                          Card(
+                            key: const Key('match-notes'),
+                            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                const Text('Suggested settings from your reference', style: TextStyle(fontWeight: FontWeight.bold)),
+                                const SizedBox(height: 4),
+                                if (matchNotes!.isEmpty) const Text('Your photo already has this look; nothing to change.'),
+                                for (final n in matchNotes!) Text('• $n', style: const TextStyle(fontSize: 13)),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Fitted to the colours and tones of the reference, so a very different scene gives a rougher match. '
+                                  'Fine-tune with the sliders below, then save it as a preset.',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                              ]),
+                            ),
+                          ),
+                        if (hasLook)
                           ListTile(
                             dense: true,
                             title: Text('Intensity ${(strength * 100).round()}%', key: const Key('pe-strength-label')),
@@ -304,7 +377,9 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                 setState(() {});
                                 _render();
                               },
-                              onChangeEnd: (v) => store.setStrength(presetId, v),
+                              onChangeEnd: (v) {
+                                if (presetId.isNotEmpty) store.setStrength(presetId, v);
+                              },
                             ),
                           ),
                         DevelopEditor(look: look, onChanged: (l) {
@@ -325,6 +400,10 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                       ]),
                     ),
                   ]),
+                  if (matching)
+                    const Positioned.fill(
+                      child: ColoredBox(color: Color(0xB3000000), child: Center(child: ApertureLoader(label: 'Reading the vibe…'))),
+                    ),
                   if (exporting)
                     const Positioned.fill(
                       child: ColoredBox(color: Color(0xB3000000), child: Center(child: ApertureLoader(label: 'Developing…'))),
