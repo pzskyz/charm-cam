@@ -493,3 +493,15 @@ The film canister SVGs in [Filmrolls/](Filmrolls/) reproduce visual elements (lo
 ## License
 
 Released under the [MIT License](LICENSE) — free to use, modify, and distribute. This is a free hobby project; no warranty.
+
+
+## Build flags for the SD card (optional)
+
+`esp32cam_camera-v1.2/sd_ssr_wrap.cpp` tolerates microSD cards whose status register cannot be read.
+It only takes effect when the firmware is linked with
+
+    arduino-cli compile ... --build-property "compiler.c.elf.extra_flags=-Wl,--wrap=sdmmc_init_sd_ssr -Wl,--wrap=sdmmc_check_scr"
+
+Without the flags the wrapper is unused and nothing changes. Camera start-up recovery (sensor power
+cycle, control-bus release, slower clock fallback), `CAMERA_GRAB_LATEST`, SD clock fallback and the
+persistent digital photo counter follow techniques from github.com/jacey00001/charm-cam.

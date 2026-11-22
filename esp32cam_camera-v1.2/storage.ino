@@ -8,7 +8,19 @@ bool initSD() {
   LOG.println("SIM: LittleFS plays the SD card");
 #else
   // AI-Thinker uses 1-bit SD_MMC mode to free up GPIO13
-  if (!SD_MMC.begin("/sdcard", true)) {
+  // Try the library's 40 MHz clock first, then slower clocks for cards or
+  // boards that can't keep up at full speed (technique from jacey00001/charm-cam).
+  const int freqsKhz[] = {SDMMC_FREQ_HIGHSPEED, SDMMC_FREQ_DEFAULT, 10000};
+  bool mounted = false;
+  for (int f : freqsKhz) {
+    if (SD_MMC.begin("/sdcard", true, false, f)) {
+      mounted = true;
+      if (f != SDMMC_FREQ_HIGHSPEED) LOG.printf("SD mounted at the slower %d kHz clock\n", f);
+      break;
+    }
+    SD_MMC.end();
+  }
+  if (!mounted) {
     LOG.println("SD Card mount failed");
     return false;
   }
@@ -55,38 +67,56 @@ static String sanitizePath(String input) {
 // FILE OPERATIONS
 // ============================================================
 
+// Removes the files directly inside a folder. Names are collected first,
+// since changing a folder while listing it is fragile on FAT.
+static void removeFilesIn(const String& dirPath) {
+  String names[ROLL_SIZE + 8];
+  int n = 0;
+  File dir = SD_MMC.open(dirPath);
+  if (!dir) return;
+  File f = dir.openNextFile();
+  while (f && n < ROLL_SIZE + 8) {
+    if (!f.isDirectory()) names[n++] = String(f.name());
+    f.close();
+    f = dir.openNextFile();
+  }
+  dir.close();
+  for (int i = 0; i < n; i++) SD_MMC.remove(dirPath + "/" + names[i]);
+}
+
 void clearRollFolder() {
   if (!sdCardOK) return;
   SD_MMC.mkdir("/roll");
-  File dir = SD_MMC.open("/roll");
-  if (!dir) return;
-  File f = dir.openNextFile();
-  while (f) {
-    SD_MMC.remove(String("/roll/") + f.name());
-    f = dir.openNextFile();
-  }
+  removeFilesIn("/roll");
 }
 
 bool deleteFolderContents(const String& dirPath) {
-  File dir = SD_MMC.open(dirPath);
-  if (!dir || !dir.isDirectory()) return false;
-
-  File entry = dir.openNextFile();
-  while (entry) {
-    String entryName = String(entry.name());
-    String fullPath = dirPath + "/" + entryName;
-    bool ok = entry.isDirectory() ? (deleteFolderContents(fullPath) && SD_MMC.rmdir(fullPath.c_str()))
-                                  : SD_MMC.remove(fullPath.c_str());
-    entry.close();
-    if (!ok) {
-      dir.close();
-      return false;
+  // Collect a batch of names, delete them, repeat: changing a folder while
+  // listing it is fragile on FAT.
+  for (int pass = 0; pass < 64; pass++) {
+    File dir = SD_MMC.open(dirPath);
+    if (!dir || !dir.isDirectory()) return false;
+    String names[48];
+    bool isDir[48];
+    int n = 0;
+    File entry = dir.openNextFile();
+    while (entry && n < 48) {
+      names[n] = String(entry.name());
+      isDir[n] = entry.isDirectory();
+      n++;
+      entry.close();
+      entry = dir.openNextFile();
     }
-    entry = dir.openNextFile();
+    dir.close();
+    if (n == 0) return true;
+    for (int i = 0; i < n; i++) {
+      String fullPath = dirPath + "/" + names[i];
+      bool ok = isDir[i] ? (deleteFolderContents(fullPath) && SD_MMC.rmdir(fullPath.c_str()))
+                         : SD_MMC.remove(fullPath.c_str());
+      if (!ok) return false;
+    }
   }
-
-  dir.close();
-  return true;
+  return false;
 }
 
 bool deleteDevelopedRoll(const String& dirName) {
@@ -231,9 +261,13 @@ String captureAndSave() {
   size_t frameLen = sizeof(SIM_JPEG);
   delay(100);
 #else
-  // Flush stale frames from DMA buffer — the OV2640 fills buffers
-  // continuously; without this the image can lag by 2-3 frames.
-  for (int i = 0; i < 3; i++) {
+  if (!cameraOK && !recoverCamera()) {
+    LOG.println("Camera is not running");
+    return "";
+  }
+  // With CAMERA_GRAB_LATEST the newest frame is returned; drop one more so a
+  // film look that was just applied has reached the image.
+  for (int i = 0; i < 1; i++) {
     camera_fb_t* stale = esp_camera_fb_get();
     if (stale) esp_camera_fb_return(stale);
   }
@@ -260,6 +294,7 @@ String captureAndSave() {
       digitalSeq++;
       path = "/photos/digital_" + String(digitalSeq) + ".jpg";
     } while (sdCardOK && SD_MMC.exists(path));
+    saveDigitalSeq();   // never reuse a name, even after the newest photo is deleted
   } else {
     rollFrames++;
     saveRollState();

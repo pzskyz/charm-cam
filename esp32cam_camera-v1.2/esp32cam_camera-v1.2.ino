@@ -73,11 +73,14 @@ void setWifiResume();
 bool takeWifiResume();
 void loadAppSettings();
 void saveAppSettings();
+void saveDigitalSeq();
 void saveRollState();
 void loadRollState();
 
 // camera.ino
 bool initCamera();
+bool recoverCamera();
+void shutdownCamera();
 int findFilmIndex(const String& id);
 void applyFilmLook(const String& id);
 void applyCurrentFilmLook();
@@ -126,6 +129,7 @@ Preferences prefs;
 int  photoCount       = 0;   // photos in /photos (display only)
 int  digitalSeq       = 0;   // highest digital_N index used
 bool sdCardOK         = false;
+bool cameraOK         = false;   // camera driver is running
 bool wifiOn           = false;   // hotspot + web server running
 String wifiPassNow     = "";      // password of the running hotspot
 
@@ -187,7 +191,8 @@ void setup() {
 
   // Camera
   LOG.println(">> STEP 2: Camera...");
-  if (!initCamera()) {
+  cameraOK = initCamera();
+  if (!cameraOK) {
     LOG.println("WARNING: Camera init failed — continuing without camera");
   }
   LOG.println(">> STEP 2 OK");

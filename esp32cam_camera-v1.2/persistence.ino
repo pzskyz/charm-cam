@@ -7,6 +7,7 @@ void loadAppSettings() {
   digitalMode  = prefs.getBool("digital", false);
   flashEnabled = prefs.getBool("flash", true);
   flatMode     = prefs.getBool("flat", false);
+  digitalSeq   = prefs.getInt("dseq", 0);   // the SD scan in initSD() can only raise it
   apSsid       = prefs.getString("ssid", DEFAULT_AP_SSID);
   apPassword   = prefs.getString("pass", DEFAULT_AP_PASSWORD);
   prefs.end();
@@ -96,4 +97,12 @@ bool takeWifiResume() {
   if (v) prefs.putBool("wresume", false);
   prefs.end();
   return v;
+}
+
+// Highest digital_N index ever used, so a deleted photo's name is never reused
+// (reuse would overwrite a photo or show a stale cached copy).
+void saveDigitalSeq() {
+  prefs.begin("cfg", false);
+  prefs.putInt("dseq", digitalSeq);
+  prefs.end();
 }
