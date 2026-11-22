@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/services.dart';
 import '../protocol.dart';
 import 'camera_link.dart';
 
@@ -42,16 +42,10 @@ class BleCameraLink extends CameraLink {
     notifyListeners();
   }
 
-  Future<bool> _permissions() async {
-    final r = await [
-      Permission.bluetoothScan,
-      Permission.bluetoothConnect,
-      Permission.locationWhenInUse, // needed by Android <= 11 for scanning
-    ].request();
-    // On Android 12+ location is "denied/permanentlyDenied" but not required.
-    return (r[Permission.bluetoothScan]?.isGranted ?? false) &&
-        (r[Permission.bluetoothConnect]?.isGranted ?? false);
-  }
+  static const _perm = MethodChannel('charmcam/perm');
+
+  /// Android 12+: BLUETOOTH_SCAN/CONNECT; older: fine location (MainActivity.kt).
+  Future<bool> _permissions() async => await _perm.invokeMethod<bool>('ble') ?? false;
 
   @override
   Future<void> connect() async {
@@ -60,6 +54,7 @@ class BleCameraLink extends CameraLink {
     _setState(LinkState.connecting);
     try {
       if (!await _permissions()) throw 'Bluetooth permission denied';
+      await _ble.initialize(); // required before the first scan
       _deviceId ??= await _scan();
       await _open();
       await _loadAll();

@@ -249,7 +249,12 @@ Default pins (buttons between pin and GND; see `config.h`, override with `-DSHUT
 | ESP32 | 13 | 12 | 3 | 4 | `LED_BUILTIN` (2) |
 | S3 / C3 | 4 | 5 | 6 | 7 | `LED_BUILTIN` |
 
-Logs use `Serial` in this mode (115200). Without buttons you can still do everything
+Logs use `Serial` in this mode (115200). For a board with no buttons at all, add
+`-DBLE_PAIR_AT_BOOT=1 -DBLE_PAIR_WINDOW_MS=2000000000UL` to the extra flags: the pairing
+window then opens at every boot and stays open until a phone has bonded.
+
+Tested end to end on an ESP32-C3 (native USB) + Android 15 phone: BLE pairing, film change,
+shutter, develop, hotspot join, roll listing and photo download into the gallery. Without buttons you can still do everything
 from the app: pairing needs the 6 s button hold, or build with `-DBLE_PAIR_AT_BOOT=1`
 (also add it to the extra flags) to open the pairing window at every boot.
 

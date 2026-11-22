@@ -1,6 +1,8 @@
 package dev.charmcam.charm_cam_app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -33,6 +35,34 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/perm")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "ble") requestBlePermissions(result) else result.notImplemented()
+            }
+    }
+
+    // ---- Bluetooth runtime permissions (no plugin) ----
+    private var permResult: MethodChannel.Result? = null
+
+    private fun requestBlePermissions(result: MethodChannel.Result) {
+        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (perms.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+            result.success(true)
+            return
+        }
+        permResult?.success(false)
+        permResult = result
+        requestPermissions(perms, 4711)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 4711) {
+            permResult?.success(res.isNotEmpty() && res.all { it == PackageManager.PERMISSION_GRANTED })
+            permResult = null
+        }
     }
 
     private fun join(ssid: String, pass: String, result: MethodChannel.Result) {

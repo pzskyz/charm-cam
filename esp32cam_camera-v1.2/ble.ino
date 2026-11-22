@@ -257,13 +257,20 @@ void bleInit() {
   bleServer->start();
 
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-  adv->addServiceUUID(BLE_SVC_UUID);
-  adv->setName(BLE_DEVICE_NAME);
+  // Flags (3 B) + 128-bit UUID (18 B) + name (11 B) do not fit one 31-byte
+  // packet: the UUID goes into the advertisement, the name into the scan response.
+  NimBLEAdvertisementData advData, scanData;
+  advData.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  advData.addServiceUUID(BLE_SVC_UUID);
+  scanData.setName(BLE_DEVICE_NAME);
+  adv->setAdvertisementData(advData);
+  adv->setScanResponseData(scanData);
   adv->enableScanResponse(true);
   uint16_t units = (uint16_t)((BLE_ADV_INTERVAL_MS * 1000UL) / 625UL);   // 0.625 ms units
   adv->setMinInterval(units);
   adv->setMaxInterval(units);
-  adv->start();
+  bool advOk = adv->start();
+  if (!advOk) LOG.println("BLE: advertising FAILED to start");
 
 #if BLE_PAIR_AT_BOOT
   bleWindowUntil = millis() + BLE_PAIR_WINDOW_MS;
@@ -271,7 +278,7 @@ void bleInit() {
   blePublishPresets();
   blePublishWifi();
   blePublishStatus();
-  LOG.printf("BLE: advertising as %s, %d bond(s)\n", BLE_DEVICE_NAME, NimBLEDevice::getNumBonds());
+  LOG.printf("BLE: advertising=%d as %s, %d bond(s)\n", advOk, BLE_DEVICE_NAME, NimBLEDevice::getNumBonds());
 }
 
 // Call every loop(): runs queued commands and keeps the published values fresh.

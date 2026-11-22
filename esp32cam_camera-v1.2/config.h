@@ -125,7 +125,9 @@
 #endif
 #define BLE_DEVICE_NAME     "Charm-Cam"
 #define BLE_PAIR_HOLD_MS    6000UL     // Wi-Fi button hold that opens the pairing window
+#ifndef BLE_PAIR_WINDOW_MS
 #define BLE_PAIR_WINDOW_MS  60000UL    // how long new bonds are accepted
+#endif
 #ifndef BLE_PAIR_AT_BOOT
 #define BLE_PAIR_AT_BOOT    0          // 1 = open the pairing window at every boot (development)
 #endif

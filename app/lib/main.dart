@@ -13,7 +13,10 @@ import 'transfer/wifi_joiner.dart';
 // flutter run --dart-define=MOCK=true  -> simulated camera, no hardware needed
 const _useMock = bool.fromEnvironment('MOCK');
 
-void main() => runApp(_useMock
+void main() {
+  // FlutterReactiveBle starts talking to the platform when it is created.
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(_useMock
     ? CharmCamApp(
         link: MockCameraLink(),
         transferFactory: (l) => TransferController(
@@ -24,6 +27,7 @@ void main() => runApp(_useMock
         transferFactory: (l) => TransferController(
             link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new),
       ));
+}
 
 class _NoopSaver implements PhotoSaver {
   @override
