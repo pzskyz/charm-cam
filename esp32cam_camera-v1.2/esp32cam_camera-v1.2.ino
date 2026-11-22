@@ -22,10 +22,16 @@
  *   handlers.ino     — HTTP request handlers & route registration
  */
 
-#include "esp_camera.h"
 #include "Arduino.h"
 #include "FS.h"
+#include "config.h"
+#if FEATURE_SIM
+#include "LittleFS.h"
+#define SD_MMC LittleFS   // simulator: internal flash plays the SD card
+#else
+#include "esp_camera.h"
 #include "SD_MMC.h"
+#endif
 #include "WiFi.h"
 #include "WebServer.h"
 #include <DNSServer.h>
@@ -41,6 +47,9 @@
 #include "buttons.h"
 #include "actions.h"
 #include "log.h"
+#if FEATURE_SIM
+#include "sim_jpeg.h"
+#endif
 #include "html_main.h"
 #include "html_ota.h"
 
@@ -154,6 +163,9 @@ void setup() {
   digitalWrite(STATUS_LED_PIN, HIGH);
   blinkStep(1, 250, 250);  // setup entered
 
+#if FEATURE_SIM
+  Serial.begin(115200);
+#endif
   delay(500);              // LOG goes out through the ROM console: no begin() needed
   LOG.println("\n\nCharm-Cam starting...");
   initControls();

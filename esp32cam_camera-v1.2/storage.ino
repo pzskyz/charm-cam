@@ -3,6 +3,10 @@
 // ============================================================
 
 bool initSD() {
+#if FEATURE_SIM
+  if (!LittleFS.begin(true)) { LOG.println("SIM: LittleFS mount failed"); return false; }
+  LOG.println("SIM: LittleFS plays the SD card");
+#else
   // AI-Thinker uses 1-bit SD_MMC mode to free up GPIO13
   if (!SD_MMC.begin("/sdcard", true)) {
     LOG.println("SD Card mount failed");
@@ -13,6 +17,7 @@ bool initSD() {
     return false;
   }
   LOG.printf("SD card OK — %lluMB\n", SD_MMC.cardSize() / (1024 * 1024));
+#endif
 
   // Count existing photos (for display) and find the highest digital_N
   // index, so new captures never reuse a filename after deletions.
@@ -221,6 +226,11 @@ static void writeJpegWithExif(File& file, const uint8_t* buf, size_t len, uint8_
 String captureAndSave() {
   if (!digitalMode && (rollFilm == "" || rollDeveloped || rollFrames >= ROLL_SIZE)) return "";
 
+#if FEATURE_SIM
+  const uint8_t* frameBuf = SIM_JPEG;
+  size_t frameLen = sizeof(SIM_JPEG);
+  delay(100);
+#else
   // Flush stale frames from DMA buffer — the OV2640 fills buffers
   // continuously; without this the image can lag by 2-3 frames.
   for (int i = 0; i < 3; i++) {
@@ -237,6 +247,9 @@ String captureAndSave() {
     LOG.println("Frame capture failed");
     return "";
   }
+  const uint8_t* frameBuf = fb->buf;
+  size_t frameLen = fb->len;
+#endif
 
   photoCount++;
   String path;
@@ -257,18 +270,20 @@ String captureAndSave() {
     File file = SD_MMC.open(path, FILE_WRITE);
     if (file) {
 #if CAPTURE_ROTATION != 1
-      writeJpegWithExif(file, fb->buf, fb->len, CAPTURE_ROTATION);
+      writeJpegWithExif(file, frameBuf, frameLen, CAPTURE_ROTATION);
 #else
-      file.write(fb->buf, fb->len);
+      file.write(frameBuf, frameLen);
 #endif
       file.close();
-      LOG.printf("Exposed %s (%d bytes)\n", path.c_str(), fb->len);
+      LOG.printf("Exposed %s (%d bytes)\n", path.c_str(), (int)frameLen);
     } else {
       LOG.println("Failed to open file for writing");
     }
   }
 
+#if !FEATURE_SIM
   esp_camera_fb_return(fb);
+#endif
 
   if (!digitalMode && rollFrames >= ROLL_SIZE) {
     blinkFlashFast(3, 80, 80);

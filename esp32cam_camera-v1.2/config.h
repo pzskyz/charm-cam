@@ -9,10 +9,48 @@
 #define DEFAULT_AP_SSID     "Charm-Cam"
 #define DEFAULT_AP_PASSWORD "camera123"    // min 8 chars, or "" for open
 
+// ------------------------------------------------------------
+// SIMULATOR (no camera, no SD card) — for testing the BLE protocol, the phone
+// app, the buttons and the Wi-Fi transfer on ANY ESP32 board (WROOM, S3, C3)
+// while the real ESP32-CAM is unavailable. Not for the camera board.
+//   - captures write a fake 96x72 JPEG to the internal flash (LittleFS)
+//   - everything else (rolls, develop, presets, BLE, hotspot, HTTP) is real
+// Build with: arduino-cli compile ... --build-property "build.extra_flags=-DFEATURE_SIM=1"
+// Pins below are defaults per chip; override with -DSHUTTER_BTN_PIN=.. etc.
+// ------------------------------------------------------------
+#ifndef FEATURE_SIM
+#define FEATURE_SIM 0
+#endif
+
+#if FEATURE_SIM
+  // Simulator pins (buttons to GND; status LED = onboard LED if the board has one)
+  #if CONFIG_IDF_TARGET_ESP32S3
+    #define SHUTTER_BTN_PIN  GPIO_NUM_4
+    #define SIM_FILM_PIN     GPIO_NUM_5
+    #define SIM_WIFI_PIN     GPIO_NUM_6
+    #define LED_FLASH_PIN    GPIO_NUM_7
+  #elif CONFIG_IDF_TARGET_ESP32C3
+    #define SHUTTER_BTN_PIN  GPIO_NUM_4
+    #define SIM_FILM_PIN     GPIO_NUM_5
+    #define SIM_WIFI_PIN     GPIO_NUM_6
+    #define LED_FLASH_PIN    GPIO_NUM_7
+  #else   // classic ESP32 (WROOM dev board)
+    #define SHUTTER_BTN_PIN  GPIO_NUM_13
+    #define SIM_FILM_PIN     GPIO_NUM_12
+    #define SIM_WIFI_PIN     GPIO_NUM_3
+    #define LED_FLASH_PIN    GPIO_NUM_4
+  #endif
+  #ifdef LED_BUILTIN
+    #define STATUS_LED_PIN   LED_BUILTIN
+  #else
+    #define STATUS_LED_PIN   GPIO_NUM_2
+  #endif
+#else
 // GPIO pins (AI-Thinker ESP32-CAM pinout)
 #define SHUTTER_BTN_PIN  GPIO_NUM_13      // Button between GPIO13 and GND
 #define LED_FLASH_PIN    GPIO_NUM_4       // Onboard flash LED
 #define STATUS_LED_PIN   GPIO_NUM_33      // Onboard red status LED (active LOW)
+#endif
 
 // ------------------------------------------------------------
 // OPTIONAL HARDWARE — set to 0 if the part is not fitted
@@ -28,7 +66,11 @@
 #ifndef FEATURE_BTN_FILM
 #define FEATURE_BTN_FILM   1
 #endif
+#if FEATURE_SIM
+#define FILM_BTN_PIN       SIM_FILM_PIN
+#else
 #define FILM_BTN_PIN       GPIO_NUM_12
+#endif
 
 // Wi-Fi button: tact switch between WIFI_BTN_PIN and GND.
 //   short press            : turn the Wi-Fi hotspot on / off
@@ -40,7 +82,11 @@
 #ifndef FEATURE_BTN_WIFI
 #define FEATURE_BTN_WIFI   1
 #endif
+#if FEATURE_SIM
+#define WIFI_BTN_PIN       SIM_WIFI_PIN
+#else
 #define WIFI_BTN_PIN       GPIO_NUM_3
+#endif
 
 // ------------------------------------------------------------
 // WI-FI ON DEMAND

@@ -3,6 +3,10 @@
 // ============================================================
 
 bool initCamera() {
+#if FEATURE_SIM
+  LOG.println("SIM: no camera, using fake frames");
+  return true;
+#else
   camera_config_t config = {};  // zero-init prevents crash from garbage
   config.ledc_channel = LEDC_CHANNEL_0;
   config.ledc_timer   = LEDC_TIMER_0;
@@ -53,6 +57,7 @@ bool initCamera() {
 
   LOG.println("Camera initialised OK");
   return true;
+#endif
 }
 
 // ============================================================
@@ -69,15 +74,17 @@ int findFilmIndex(const String& id) {
 
 // Push a film preset into the sensor ISP. Unknown ids fall back to the default.
 void applyFilmLook(const String& id) {
-  sensor_t* s = esp_camera_sensor_get();
-  if (!s) return;
   int idx = findFilmIndex(id);
   if (idx < 0) idx = findFilmIndex(DEFAULT_FILM_ID);
   const FilmParams& f = filmParams[idx];
+#if !FEATURE_SIM
+  sensor_t* s = esp_camera_sensor_get();
+  if (!s) return;
   s->set_brightness(s, f.brightness);
   s->set_saturation(s, f.saturation);
   s->set_contrast(s, f.contrast);
   s->set_special_effect(s, f.effect);
+#endif
   LOG.printf("Film look applied: %s\n", FILM_DEFAULTS[idx].id);
 }
 

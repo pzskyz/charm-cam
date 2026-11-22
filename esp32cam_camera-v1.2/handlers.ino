@@ -268,6 +268,9 @@ void handleRolls() {
 }
 
 void handleFilter() {
+#if FEATURE_SIM
+  server.send(200, "application/json", "{\"ok\":true}");
+#else
   sensor_t* s = esp_camera_sensor_get();
   if (!s) { server.send(500, "application/json", "{\"ok\":false}"); return; }
 
@@ -277,6 +280,7 @@ void handleFilter() {
   if (server.hasArg("effect"))     s->set_special_effect(s, server.arg("effect").toInt());
 
   server.send(200, "application/json", "{\"ok\":true}");
+#endif
 }
 
 void handleNotFound() {

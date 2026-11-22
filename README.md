@@ -227,6 +227,32 @@ With Wi-Fi + camera + SD + BLE the ESP32's IRAM is nearly full (about **2 KB fre
 
 Film looks are defined in firmware (`films.h`) and applied by the camera itself, so they work without opening the web UI. The active preset table is stored in NVS and falls back to the factory defaults in `films.h`.
 
+## Simulator (test without an ESP32-CAM)
+
+`FEATURE_SIM` builds the same firmware for a plain ESP32 / ESP32-S3 / ESP32-C3 board
+(no camera, no SD card). Captures write a fake 96x72 JPEG to the internal flash
+(LittleFS), everything else is the real code: rolls, develop, presets, BLE pairing and
+commands, hotspot, HTTP API. Use it to test the phone app and the buttons while the
+camera board is unavailable. It proves nothing about the camera, the SD card, GPIO12
+at boot or the IRAM budget of the real board.
+
+    # classic ESP32 dev board (WROOM)
+    arduino-cli compile -b esp32:esp32:esp32:PartitionScheme=min_spiffs \
+      --build-property "compiler.cpp.extra_flags=-DFEATURE_SIM=1" esp32cam_camera-v1.2
+    # ESP32-S3 / C3 (CDCOnBoot=cdc: logs on the native USB port)
+    arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=min_spiffs ... (same flag)
+
+Default pins (buttons between pin and GND; see `config.h`, override with `-DSHUTTER_BTN_PIN=..`):
+
+| Chip | Shutter | Film | Wi-Fi/pairing | Flash LED | Status LED |
+|---|---|---|---|---|---|
+| ESP32 | 13 | 12 | 3 | 4 | `LED_BUILTIN` (2) |
+| S3 / C3 | 4 | 5 | 6 | 7 | `LED_BUILTIN` |
+
+Logs use `Serial` in this mode (115200). Without buttons you can still do everything
+from the app: pairing needs the 6 s button hold, or build with `-DBLE_PAIR_AT_BOOT=1`
+(also add it to the extra flags) to open the pairing window at every boot.
+
 ## Storage layout
 
 Images are saved on the microSD card.
