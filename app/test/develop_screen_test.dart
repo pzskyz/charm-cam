@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:typed_data';
+import 'package:charm_cam_app/develop/export_history.dart';
 import 'package:charm_cam_app/develop/photo_edit_screen.dart';
 import 'package:charm_cam_app/look/look_store.dart';
 import 'package:charm_cam_app/presets/preset_store.dart';
@@ -16,10 +18,14 @@ class _Saver implements PhotoSaver {
 void main() {
   testWidgets('develop screen: open photo, pick a film, export a developed JPEG', (t) async {
     final saver = _Saver();
+    final dir = Directory.systemTemp.createTempSync('hist');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final history = ExportHistory(dir);
+    final store = PresetStore(LookStore());
     final src = img.Image(width: 64, height: 48)..clear(img.ColorRgb8(200, 150, 100));
     final jpg = Uint8List.fromList(img.encodeJpg(src));
     await t.pumpWidget(MaterialApp(
-        home: PhotoEditScreen(path: '/fake.jpg', bytes: jpg, presets: PresetStore(LookStore()), saver: saver)));
+        home: PhotoEditScreen(path: '/fake.jpg', bytes: jpg, presets: store, saver: saver, history: history)));
     for (var i = 0; i < 50 && find.byKey(const Key('pe-film-cyano')).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pump();
@@ -28,13 +34,28 @@ void main() {
     await t.tap(find.byKey(const Key('pe-film-cyano')));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await t.pump();
-    await t.tap(find.byKey(const Key('export')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    // dragging the picture changes the intensity live
+    expect(store.strengthOf('cyano'), 1.0);
+    await t.drag(find.byKey(const Key('pe-image')), const Offset(-200, 0));
     await t.pump();
+    expect(find.byKey(const Key('pe-strength-label')), findsOneWidget);
+    expect(find.textContaining('Intensity 1'), findsNothing); // no longer 100%
+    final k = store.strengthOf('cyano');
+    expect(k, lessThan(1.0));
+    await t.tap(find.byKey(const Key('export')));
+    for (var i = 0; i < 50 && history.entries.isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump();
+    }
     expect(saver.saved.length, 1);
+    expect(history.entries.single.preset, 'Cyanotype');
+    expect(history.entries.single.strength, closeTo(k, 1e-9));
+    expect(File(history.photoPath(history.entries.single)).existsSync(), isTrue);
+    expect(File(history.thumbPath(history.entries.single)).existsSync(), isTrue);
+    expect(ExportHistory(dir, null).entries, isEmpty); // not persisted without prefs
     final out = img.decodeJpg(saver.saved.single)!;
     expect([out.width, out.height], [64, 48]);
     final p = out.getPixel(10, 10);
-    expect(p.b, greaterThan(p.r)); // cyanotype was applied
+    expect(p.b, greaterThan(p.r - 40)); // cyanotype shifts toward blue, softened by intensity
   });
 }

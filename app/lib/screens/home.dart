@@ -4,7 +4,8 @@ import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
-import '../develop/photo_edit_screen.dart';
+import '../develop/develop_tab.dart';
+import '../develop/export_history.dart';
 import '../develop/photo_picker.dart';
 import '../look/look_store.dart';
 import '../presets/preset_store.dart';
@@ -26,7 +27,9 @@ class HomeScreen extends StatefulWidget {
     required this.presets,
     required this.picker,
     required this.saver,
+    this.history,
   });
+  final ExportHistory? history;
   final CameraLink link;
   final TransferFactory transferFactory;
   final LookStore looks;
@@ -70,8 +73,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: link.reconnecting ? 'Camera lost, reconnecting…' : 'Looking for the camera…')),
               LinkState.disconnected => _Disconnected(link: link),
             },
-            PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver),
-            DevelopTab(presets: widget.presets, picker: widget.picker, saver: widget.saver),
+            PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver, history: widget.history),
+            DevelopTab(presets: widget.presets, picker: widget.picker, saver: widget.saver, history: widget.history),
           ]),
           bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
@@ -87,44 +90,6 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 /// Pick a photo from the phone and develop it with any film look. No camera needed.
-class DevelopTab extends StatelessWidget {
-  const DevelopTab({super.key, required this.presets, required this.picker, required this.saver});
-  final PresetStore presets;
-  final PhotoPicker picker;
-  final PhotoSaver saver;
-
-  Future<void> _choose(BuildContext context) async {
-    final path = await picker.pick();
-    if (path == null || !context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => PhotoEditScreen(path: path, presets: presets, saver: saver)));
-  }
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const ApertureMark(size: 88),
-            const SizedBox(height: 20),
-            const Text('Develop any photo', style: TextStyle(fontSize: 20)),
-            const SizedBox(height: 8),
-            const Text(
-              'Pick a photo from your phone, choose a film look, fine-tune it and export it to the gallery.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              key: const Key('choose-photo'),
-              icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('Choose photo'),
-              onPressed: () => _choose(context),
-            ),
-          ]),
-        ),
-      );
-}
-
 class _Disconnected extends StatelessWidget {
   const _Disconnected({required this.link});
   final CameraLink link;

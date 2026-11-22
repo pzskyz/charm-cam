@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../look/develop.dart';
+import 'export_history.dart';
 import '../look/develop_editor.dart';
 import '../look/film_look.dart';
+import '../look/live_render.dart';
 import '../presets/preset.dart';
 import '../presets/preset_detail.dart' show askName;
 import '../presets/preset_store.dart';
@@ -20,6 +22,7 @@ class PhotoEditScreen extends StatefulWidget {
     required this.path,
     required this.presets,
     required this.saver,
+    this.history,
     this.bytes,
     this.initialPresetId,
     this.initialStrength,
@@ -28,6 +31,7 @@ class PhotoEditScreen extends StatefulWidget {
   final Uint8List? bytes; // tests: skip reading the file
   final PresetStore presets;
   final PhotoSaver saver;
+  final ExportHistory? history;
   final String? initialPresetId;
   final double? initialStrength;
 
@@ -45,8 +49,17 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   FilmLook look = FilmLook.identity;
   double strength = 1.0;
   String? filter;
-  bool compare = false, exporting = false, loadFailed = false;
-  int _token = 0;
+  bool compare = false, dragging = false, exporting = false, loadFailed = false;
+  late final LiveRender _live = LiveRender((img) {
+    if (!mounted) {
+      img.dispose();
+      return;
+    }
+    setState(() {
+      _shown?.dispose();
+      _shown = img;
+    });
+  });
 
   PresetStore get store => widget.presets;
   Preset? get preset => presetId.isEmpty ? null : store.byId(presetId);
@@ -64,6 +77,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       final p = await loadPreview(bytes, maxSide: 960);
       if (p == null) throw 'Not a readable image';
       _preview = p;
+      _live.setSource(p);
       _original = await imageFromRgba(p.rgba, p.width, p.height);
       if (!mounted) return;
       final first = widget.initialPresetId;
@@ -92,21 +106,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     setState(() => _thumbs.addAll(imgs));
   }
 
-  Future<void> _render() async {
-    final p = _preview;
-    if (p == null) return;
-    final t = ++_token;
-    final px = await renderLook(p, look, strength: strength);
-    final img = await imageFromRgba(px, p.width, p.height);
-    if (!mounted || t != _token) {
-      img.dispose();
-      return;
-    }
-    setState(() {
-      _shown?.dispose();
-      _shown = img;
-    });
-  }
+  void _render() => _live.request(look, strength);
 
   void _pick(String id) {
     presetId = id;
@@ -126,6 +126,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       final out = await developImage(src, look, strength: strength);
       if (out == null) throw 'Could not process the photo';
       await widget.saver.save(out, 'charm_${DateTime.now().millisecondsSinceEpoch}');
+      await widget.history?.add(out, preset: _name(presetId), strength: presetId.isEmpty ? 1.0 : strength, edited: preset != null && preset!.look != look);
       if (presetId.isNotEmpty) await store.recordUse(presetId, strength: strength);
       msg = 'Saved to the gallery (album "Charm-Cam")';
     } catch (e) {
@@ -150,6 +151,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
 
   @override
   void dispose() {
+    _live.dispose();
     _shown?.dispose();
     _original?.dispose();
     for (final i in _thumbs.values) {
@@ -186,10 +188,24 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                     SizedBox(
                       height: h * 0.36,
                       width: double.infinity,
-                      child: Listener(
-                        onPointerDown: (_) => setState(() => compare = true),
-                        onPointerUp: (_) => setState(() => compare = false),
-                        onPointerCancel: (_) => setState(() => compare = false),
+                      child: GestureDetector(
+                        key: const Key('pe-image'),
+                        behavior: HitTestBehavior.opaque,
+                        onLongPressStart: (_) => setState(() => compare = true),
+                        onLongPressEnd: (_) => setState(() => compare = false),
+                        onLongPressCancel: () => setState(() => compare = false),
+                        onHorizontalDragStart: (_) => setState(() => dragging = true),
+                        onHorizontalDragUpdate: (d) {
+                          if (presetId.isEmpty) return;
+                          final w = context.size?.width ?? 360;
+                          strength = (strength + d.delta.dx / (w * 0.8)).clamp(0.0, 1.0);
+                          setState(() {});
+                          _render();
+                        },
+                        onHorizontalDragEnd: (_) {
+                          setState(() => dragging = false);
+                          if (presetId.isNotEmpty) store.setStrength(presetId, strength);
+                        },
                         child: Stack(alignment: Alignment.bottomCenter, children: [
                           Positioned.fill(
                             child: ColoredBox(
@@ -206,7 +222,9 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                 child: Text(
                                     compare
                                         ? 'Original'
-                                        : '${_name(presetId)}${edited ? ' (edited)' : ''} · hold to compare',
+                                        : dragging || presetId.isNotEmpty
+                                            ? '${_name(presetId)}${edited ? ' (edited)' : ''} · ${(strength * 100).round()}% · drag to adjust, hold to compare'
+                                            : 'Original · pick a preset below',
                                     style: const TextStyle(color: Colors.white, fontSize: 12)),
                               ),
                             ),

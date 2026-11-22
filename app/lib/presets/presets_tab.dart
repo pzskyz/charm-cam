@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
+import '../develop/export_history.dart';
 import '../develop/photo_picker.dart';
 import 'preset.dart';
 import 'preset_detail.dart';
@@ -9,7 +10,8 @@ import 'thumb_cache.dart';
 
 /// Browse the whole preset library: search, filter by brand / style, sort by priority.
 class PresetsTab extends StatefulWidget {
-  const PresetsTab({super.key, required this.presets, required this.library, required this.picker, required this.saver});
+  const PresetsTab({super.key, required this.presets, required this.library, required this.picker, required this.saver, this.history});
+  final ExportHistory? history;
   final PresetStore presets;
   final SampleLibrary library;
   final PhotoPicker picker;
@@ -178,7 +180,7 @@ class _PresetsTabState extends State<PresetsTab> {
                     onTap: () async {
                       await Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => PresetDetailScreen(
-                            presets: widget.presets, presetId: p.id, library: widget.library, picker: widget.picker, saver: widget.saver),
+                            presets: widget.presets, presetId: p.id, library: widget.library, picker: widget.picker, saver: widget.saver, history: widget.history),
                       ));
                       _ensure();
                     },

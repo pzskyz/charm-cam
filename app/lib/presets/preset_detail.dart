@@ -1,25 +1,27 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../develop/export_history.dart';
 import '../develop/photo_edit_screen.dart';
 import '../develop/photo_picker.dart';
-import '../look/develop.dart';
 import '../look/develop_editor.dart';
 import '../look/film_look.dart';
+import '../look/live_render.dart';
 import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
 import 'preset.dart';
 import 'preset_store.dart';
-import 'thumb_cache.dart';
 
 /// A big preview of [look] on a sample photo. Re-renders off the UI thread and
 /// keeps the previous picture on screen meanwhile.
 class SamplePreview extends StatefulWidget {
-  const SamplePreview({super.key, required this.library, required this.sample, required this.look, this.strength = 1.0, this.height = 280});
+  const SamplePreview({super.key, required this.library, required this.sample, required this.look, this.strength = 1.0, this.height = 280, this.onStrength, this.onStrengthEnd});
   final SampleLibrary library;
   final Sample sample;
   final FilmLook look;
   final double strength, height;
+  final ValueChanged<double>? onStrength; // horizontal drag on the picture
+  final ValueChanged<double>? onStrengthEnd;
 
   @override
   State<SamplePreview> createState() => _SamplePreviewState();
@@ -27,26 +29,8 @@ class SamplePreview extends StatefulWidget {
 
 class _SamplePreviewState extends State<SamplePreview> {
   ui.Image? _img;
-  int _token = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _render();
-  }
-
-  @override
-  void didUpdateWidget(SamplePreview old) {
-    super.didUpdateWidget(old);
-    if (old.sample != widget.sample || old.look != widget.look || old.strength != widget.strength) _render();
-  }
-
-  Future<void> _render() async {
-    final t = ++_token;
-    final src = await widget.library.pixels(widget.sample, 720);
-    final px = await renderLook(src, widget.look, strength: widget.strength);
-    final img = await imageFromRgba(px, src.width, src.height);
-    if (!mounted || t != _token) {
+  late final LiveRender _live = LiveRender((img) {
+    if (!mounted) {
       img.dispose();
       return;
     }
@@ -54,23 +38,78 @@ class _SamplePreviewState extends State<SamplePreview> {
       _img?.dispose();
       _img = img;
     });
+  });
+  int _srcToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSource();
+  }
+
+  Future<void> _loadSource() async {
+    final t = ++_srcToken;
+    final src = await widget.library.pixels(widget.sample, 720);
+    if (!mounted || t != _srcToken) return;
+    _live.setSource(src);
+    _live.request(widget.look, widget.strength);
+  }
+
+  @override
+  void didUpdateWidget(SamplePreview old) {
+    super.didUpdateWidget(old);
+    if (old.sample != widget.sample) {
+      _loadSource();
+    } else if (old.look != widget.look || old.strength != widget.strength) {
+      _live.request(widget.look, widget.strength);
+    }
   }
 
   @override
   void dispose() {
+    _live.dispose();
     _img?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: widget.height,
-        width: double.infinity,
-        child: ColoredBox(
-          color: Colors.black,
-          child: _img == null ? const SizedBox() : RawImage(image: _img, fit: BoxFit.contain),
+  Widget build(BuildContext context) {
+    final pic = SizedBox(
+      height: widget.height,
+      width: double.infinity,
+      child: Stack(alignment: Alignment.bottomCenter, children: [
+        Positioned.fill(
+          child: ColoredBox(
+            color: Colors.black,
+            child: _img == null ? const SizedBox() : RawImage(image: _img, fit: BoxFit.contain),
+          ),
         ),
-      );
+        if (widget.onStrength != null)
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                child: Text('${(widget.strength * 100).round()}% · drag to adjust',
+                    style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ),
+            ),
+          ),
+      ]),
+    );
+    if (widget.onStrength == null) return pic;
+    return GestureDetector(
+      key: const Key('preview-drag'),
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (d) {
+        final w = context.size?.width ?? 360;
+        widget.onStrength!((widget.strength + d.delta.dx / (w * 0.8)).clamp(0.0, 1.0));
+      },
+      onHorizontalDragEnd: (_) => widget.onStrengthEnd?.call(widget.strength),
+      child: pic,
+    );
+  }
 }
 
 class SampleChips extends StatelessWidget {
@@ -125,7 +164,9 @@ class PresetDetailScreen extends StatefulWidget {
     required this.library,
     required this.picker,
     required this.saver,
+    this.history,
   });
+  final ExportHistory? history;
   final PresetStore presets;
   final String presetId;
   final SampleLibrary library;
@@ -168,6 +209,7 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
         path: path,
         presets: store,
         saver: widget.saver,
+        history: widget.history,
         initialPresetId: p.id,
         initialStrength: strength,
       ),
@@ -237,7 +279,14 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
         ],
       ),
       body: ListView(children: [
-        SamplePreview(library: widget.library, sample: sample, look: p.look, strength: strength),
+        SamplePreview(
+          library: widget.library,
+          sample: sample,
+          look: p.look,
+          strength: strength,
+          onStrength: (v) => setState(() => strength = v),
+          onStrengthEnd: (v) => store.setStrength(p.id, v),
+        ),
         SampleChips(sample: sample, onChanged: (s) => setState(() => sample = s)),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
