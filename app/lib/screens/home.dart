@@ -4,38 +4,117 @@ import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
+import '../develop/photo_edit_screen.dart';
+import '../develop/photo_picker.dart';
 import '../look/look_store.dart';
+import '../transfer/photo_saver.dart';
+import '../ui/brand.dart';
 import '../look/samples.dart';
 import 'presets.dart';
 import 'transfer.dart';
 
 typedef TransferFactory = TransferController Function(CameraLink link);
 
-class HomeScreen extends StatelessWidget {
-  HomeScreen({super.key, required this.link, required this.transferFactory, required this.looks});
-  final LookStore looks;
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.link,
+    required this.transferFactory,
+    required this.looks,
+    required this.picker,
+    required this.saver,
+  });
   final CameraLink link;
-  final library = SampleLibrary();
   final TransferFactory transferFactory;
+  final LookStore looks;
+  final PhotoPicker picker;
+  final PhotoSaver saver;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final library = SampleLibrary();
+  int tab = 0;
+
+  CameraLink get link => widget.link;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: link,
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: const Text('Charm-Cam'), actions: [
-            if (link.state == LinkState.connected)
-              IconButton(
-                key: const Key('disconnect'),
-                tooltip: 'Disconnect',
-                icon: const Icon(Icons.bluetooth_disabled),
-                onPressed: link.disconnect,
-              ),
+          appBar: AppBar(
+            title: const BrandTitle(),
+            actions: [
+              if (tab == 0 && link.state == LinkState.connected)
+                IconButton(
+                  key: const Key('disconnect'),
+                  tooltip: 'Disconnect',
+                  icon: const Icon(Icons.bluetooth_disabled),
+                  onPressed: link.disconnect,
+                ),
+            ],
+          ),
+          body: IndexedStack(index: tab, children: [
+            switch (link.state) {
+              LinkState.connected => _Connected(
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks),
+              LinkState.connecting => Center(
+                  child: ApertureLoader(
+                      key: const Key('connecting'),
+                      label: link.reconnecting ? 'Camera lost, reconnecting…' : 'Looking for the camera…')),
+              LinkState.disconnected => _Disconnected(link: link),
+            },
+            DevelopTab(looks: widget.looks, picker: widget.picker, saver: widget.saver),
           ]),
-          body: switch (link.state) {
-            LinkState.connected => _Connected(link: link, transferFactory: transferFactory, library: library, looks: looks),
-            LinkState.connecting => const Center(child: CircularProgressIndicator()),
-            LinkState.disconnected => _Disconnected(link: link),
-          },
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: const [
+              NavigationDestination(key: Key('tab-camera'), icon: Icon(Icons.photo_camera_outlined), selectedIcon: Icon(Icons.photo_camera), label: 'Camera'),
+              NavigationDestination(key: Key('tab-develop'), icon: Icon(Icons.auto_fix_normal_outlined), selectedIcon: Icon(Icons.auto_fix_high), label: 'Develop'),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Pick a photo from the phone and develop it with any film look. No camera needed.
+class DevelopTab extends StatelessWidget {
+  const DevelopTab({super.key, required this.looks, required this.picker, required this.saver});
+  final LookStore looks;
+  final PhotoPicker picker;
+  final PhotoSaver saver;
+
+  Future<void> _choose(BuildContext context) async {
+    final path = await picker.pick();
+    if (path == null || !context.mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PhotoEditScreen(path: path, looks: looks, saver: saver)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const ApertureMark(size: 88),
+            const SizedBox(height: 20),
+            const Text('Develop any photo', style: TextStyle(fontSize: 20)),
+            const SizedBox(height: 8),
+            const Text(
+              'Pick a photo from your phone, choose a film look, fine-tune it and export it to the gallery.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              key: const Key('choose-photo'),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Choose photo'),
+              onPressed: () => _choose(context),
+            ),
+          ]),
         ),
       );
 }
@@ -49,7 +128,7 @@ class _Disconnected extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.photo_camera_outlined, size: 72),
+            const ApertureMark(size: 72),
             const SizedBox(height: 16),
             const Text('Not connected', style: TextStyle(fontSize: 20)),
             const SizedBox(height: 8),

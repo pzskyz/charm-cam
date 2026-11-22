@@ -12,6 +12,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Tall test screen: the bottom navigation bar must not cover the controls.
+void tallScreen(WidgetTester t) {
+  t.view.physicalSize = const Size(800, 1800);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+}
+
 MockCameraLink fast() => MockCameraLink(latency: Duration.zero);
 
 class MemSaver implements PhotoSaver {
@@ -101,6 +108,7 @@ void main() {
   });
 
   testWidgets('connect, load film, shoot, edit preset', (t) async {
+    tallScreen(t);
     final link = fast();
     await t.pumpWidget(CharmCamApp(link: link, transferFactory: (l) => ctl(l, MemSaver(), RecJoiner())));
     await t.tap(find.byKey(const Key('connect')));
@@ -134,6 +142,7 @@ void main() {
   });
 
   testWidgets('status card shows preset origin; flat mode toggles', (t) async {
+    tallScreen(t);
     final link = fast();
     await t.pumpWidget(CharmCamApp(link: link, transferFactory: (l) => ctl(l, MemSaver(), RecJoiner())));
     await t.tap(find.byKey(const Key('connect')));
@@ -250,4 +259,3 @@ void lookTests() {
     });
   });
 }
-

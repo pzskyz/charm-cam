@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/brand.dart';
 import '../transfer/photo_source.dart';
 import '../transfer/transfer_controller.dart';
 
@@ -40,13 +41,7 @@ class _TransferScreenState extends State<TransferScreen> {
     switch (c.phase) {
       case TransferPhase.idle:
       case TransferPhase.joining:
-        return const Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Starting the camera hotspot and joining it…'),
-          ]),
-        );
+        return const Center(child: ApertureLoader(label: 'Starting the camera hotspot and joining it…'));
       case TransferPhase.failed:
         return Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [

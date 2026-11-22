@@ -5,15 +5,21 @@ import 'film_look.dart';
 
 /// Applies [look] to a camera JPEG (honours the EXIF rotation and bakes it in)
 /// and returns a new JPEG. Returns null when the bytes are not a decodable JPEG.
-Uint8List? developJpegSync(Uint8List jpeg, FilmLook look, {int quality = 92, int seed = 7}) {
+Uint8List? developJpegSync(Uint8List jpeg, FilmLook look, {int quality = 92, int seed = 7, int maxSide = 4096}) {
   final img.Image? decoded;
   try {
-    decoded = img.decodeJpg(jpeg);
+    decoded = img.decodeImage(jpeg);
   } catch (_) {
     return null;
   }
   if (decoded == null) return null;
-  final upright = img.bakeOrientation(decoded).convert(numChannels: 4);
+  var upright = img.bakeOrientation(decoded);
+  if (upright.width > maxSide || upright.height > maxSide) {
+    upright = upright.width >= upright.height
+        ? img.copyResize(upright, width: maxSide)
+        : img.copyResize(upright, height: maxSide);
+  }
+  upright = upright.convert(numChannels: 4);
   final px = Uint8List.fromList(upright.toUint8List());
   applyFilmLook(px, upright.width, upright.height, look, seed: seed);
   final out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4);
@@ -32,3 +38,52 @@ Uint8List? _run(_Job j) => developJpegSync(j.jpeg, j.look, seed: j.seed);
 /// Same as [developJpegSync] but off the UI thread.
 Future<Uint8List?> developJpeg(Uint8List jpeg, FilmLook look, {int seed = 7}) =>
     compute(_run, _Job(jpeg, look, seed));
+
+/// A photo decoded, upright and scaled down, ready for on-screen previews.
+class PreviewImage {
+  PreviewImage(this.rgba, this.width, this.height);
+  final Uint8List rgba;
+  final int width, height;
+}
+
+PreviewImage? _loadPreviewSync(({Uint8List bytes, int maxSide}) a) {
+  final img.Image? decoded;
+  try {
+    decoded = img.decodeImage(a.bytes);
+  } catch (_) {
+    return null;
+  }
+  if (decoded == null) return null;
+  var im = img.bakeOrientation(decoded);
+  if (im.width >= im.height ? im.width > a.maxSide : im.height > a.maxSide) {
+    im = im.width >= im.height ? img.copyResize(im, width: a.maxSide) : img.copyResize(im, height: a.maxSide);
+  }
+  im = im.convert(numChannels: 4);
+  return PreviewImage(Uint8List.fromList(im.toUint8List()), im.width, im.height);
+}
+
+Future<PreviewImage?> loadPreview(Uint8List bytes, {int maxSide = 960}) =>
+    compute(_loadPreviewSync, (bytes: bytes, maxSide: maxSide));
+
+Uint8List _renderSync(({Uint8List rgba, int w, int h, FilmLook look}) a) {
+  final px = Uint8List.fromList(a.rgba);
+  applyFilmLook(px, a.w, a.h, a.look);
+  return px;
+}
+
+/// Applies [look] to a copy of the preview pixels, off the UI thread.
+Future<Uint8List> renderLook(PreviewImage src, FilmLook look) =>
+    compute(_renderSync, (rgba: src.rgba, w: src.width, h: src.height, look: look));
+
+Map<String, Uint8List> _thumbsSync(({Uint8List rgba, int w, int h, Map<String, FilmLook> looks}) a) => {
+      for (final e in a.looks.entries) e.key: _renderSync((rgba: a.rgba, w: a.w, h: a.h, look: e.value))
+    };
+
+/// One small render per look (film strip thumbnails of the user's own photo).
+Future<Map<String, Uint8List>> renderThumbs(PreviewImage small, Map<String, FilmLook> looks) =>
+    compute(_thumbsSync, (rgba: small.rgba, w: small.width, h: small.height, looks: looks));
+
+Uint8List? _developSync(({Uint8List bytes, FilmLook look}) a) => developJpegSync(a.bytes, a.look);
+
+/// Full-size export of any photo, off the UI thread. Null if it cannot be decoded.
+Future<Uint8List?> developImage(Uint8List bytes, FilmLook look) => compute(_developSync, (bytes: bytes, look: look));

@@ -59,6 +59,22 @@ class _PresetsScreenState extends State<PresetsScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.link.addListener(_onLink);
+  }
+
+  void _onLink() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.link.removeListener(_onLink);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final films = widget.link.films;
     final p = index >= 0 ? draft[index] : const FilmParams(0, 0, 0, 0);
@@ -66,16 +82,32 @@ class _PresetsScreenState extends State<PresetsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Film presets'), actions: [
         TextButton(key: const Key('reset'), onPressed: reset, child: const Text('Factory reset')),
-        TextButton(key: const Key('save'), onPressed: dirty && !saving ? save : null, child: const Text('Save')),
+        TextButton(key: const Key('save'), onPressed: dirty && !saving && widget.link.state == LinkState.connected ? save : null, child: const Text('Save')),
       ]),
-      body: ListView(children: [
+      body: Column(children: [
+        // The connection may drop while editing: keep the draft, show why Save is off.
+        if (widget.link.state != LinkState.connected)
+          Container(
+            key: const Key('offline-banner'),
+            width: double.infinity,
+            color: Theme.of(context).colorScheme.errorContainer,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Text(
+              widget.link.state == LinkState.connecting
+                  ? 'Camera lost, reconnecting… your edits are kept.'
+                  : 'Camera disconnected. Your edits are kept; connect again to save them.',
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        // The preview stays pinned while the controls below scroll.
         if (index >= 0)
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 240),
+              constraints: const BoxConstraints(maxHeight: 200),
               child: LookView(library: widget.library, sample: sample, params: widget.link.status.flat ? flatSensor : p, look: look),
             ),
           ),
+        Expanded(child: ListView(children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Wrap(spacing: 6, runSpacing: 0, children: [
@@ -147,6 +179,7 @@ class _PresetsScreenState extends State<PresetsScreen> {
             ),
           ),
         ],
+      ])),
       ]),
     );
   }

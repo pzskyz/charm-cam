@@ -25,6 +25,11 @@ class BleCameraLink extends CameraLink {
   @override
   String? lastError;
 
+  bool _reconnecting = false;
+  bool _userClosed = false;
+  @override
+  bool get reconnecting => _reconnecting;
+
   @override
   LinkState get state => _state;
   @override
@@ -50,12 +55,13 @@ class BleCameraLink extends CameraLink {
   @override
   Future<void> connect() async {
     if (_state != LinkState.disconnected) return;
+    _userClosed = false;
     lastError = null;
     _setState(LinkState.connecting);
     try {
       if (!await _permissions()) throw 'Bluetooth permission denied';
       await _ble.initialize(); // required before the first scan
-      _deviceId ??= await _scan();
+      _deviceId = await _scan(); // always rescan: the camera's address may change after a reset
       await _open();
       await _loadAll();
       _setState(LinkState.connected);
@@ -148,8 +154,31 @@ class BleCameraLink extends CameraLink {
     }
   }
 
-  void _onLost() {
-    _teardown();
+  /// The camera went away (out of range, reset, ...). Try to come back a few
+  /// times before giving up, so an open editor keeps working meanwhile.
+  Future<void> _onLost() async {
+    if (_userClosed || _reconnecting) return;
+    _reconnecting = true;
+    await _teardown();
+    _setState(LinkState.connecting);
+    Object? lastCause;
+    for (final wait in const [1, 3, 6, 12]) {
+      await Future<void>.delayed(Duration(seconds: wait));
+      if (_userClosed) break;
+      try {
+        _deviceId = await _scan();
+        await _open();
+        await _loadAll();
+        _reconnecting = false;
+        _setState(LinkState.connected);
+        return;
+      } catch (e) {
+        lastCause = e;
+        await _teardown();
+      }
+    }
+    _reconnecting = false;
+    lastError = 'Connection to the camera was lost${lastCause == null ? '' : ' ($lastCause)'}';
     _setState(LinkState.disconnected);
   }
 
@@ -162,6 +191,7 @@ class BleCameraLink extends CameraLink {
 
   @override
   Future<void> disconnect() async {
+    _userClosed = true;
     await _teardown();
     _setState(LinkState.disconnected);
   }

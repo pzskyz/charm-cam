@@ -5,6 +5,7 @@ import 'link/ble_camera.dart';
 import 'link/camera_link.dart';
 import 'link/mock_camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'develop/photo_picker.dart';
 import 'look/look_store.dart';
 import 'screens/home.dart';
 import 'transfer/photo_saver.dart';
@@ -40,10 +41,21 @@ class _NoopSaver implements PhotoSaver {
 }
 
 class CharmCamApp extends StatelessWidget {
-  CharmCamApp({super.key, required this.link, required this.transferFactory, LookStore? looks}) : looks = looks ?? LookStore();
+  CharmCamApp({
+    super.key,
+    required this.link,
+    required this.transferFactory,
+    LookStore? looks,
+    PhotoPicker? picker,
+    PhotoSaver? saver,
+  })  : looks = looks ?? LookStore(),
+        picker = picker ?? AndroidPhotoPicker(),
+        saver = saver ?? GallerySaver();
   final CameraLink link;
   final TransferFactory transferFactory;
   final LookStore looks;
+  final PhotoPicker picker;
+  final PhotoSaver saver;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -52,6 +64,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, picker: picker, saver: saver),
       );
 }

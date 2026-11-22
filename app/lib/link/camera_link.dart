@@ -17,6 +17,10 @@ abstract class CameraLink extends ChangeNotifier {
   List<String> get films;
   List<FilmParams> get presets;
 
+  /// True while the link is being re-established after an unexpected drop
+  /// ([state] is then `connecting`). The UI keeps its screens and drafts.
+  bool get reconnecting => false;
+
   /// Why the last connect attempt failed, if it did.
   String? get lastError => null;
 

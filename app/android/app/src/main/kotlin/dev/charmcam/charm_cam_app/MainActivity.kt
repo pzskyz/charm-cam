@@ -2,6 +2,7 @@ package dev.charmcam.charm_cam_app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -35,10 +36,46 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/pick")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "image") pickImage(result) else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/perm")
             .setMethodCallHandler { call, result ->
                 if (call.method == "ble") requestBlePermissions(result) else result.notImplemented()
             }
+    }
+
+    // ---- Photo picker (system document UI, no storage permission needed) ----
+    private var pickResult: MethodChannel.Result? = null
+
+    private fun pickImage(result: MethodChannel.Result) {
+        pickResult?.success(null)
+        pickResult = result
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        startActivityForResult(Intent.createChooser(i, "Choose a photo"), 4712)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(code, resultCode, data)
+        if (code != 4712) return
+        val r = pickResult ?: return
+        pickResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { r.success(null); return }
+        Thread {
+            try {
+                val out = java.io.File(cacheDir, "pick_${System.currentTimeMillis()}.jpg")
+                contentResolver.openInputStream(uri)!!.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                runOnUiThread { r.success(out.absolutePath) }
+            } catch (e: Exception) {
+                runOnUiThread { r.error("read", e.message, null) }
+            }
+        }.start()
     }
 
     // ---- Bluetooth runtime permissions (no plugin) ----
