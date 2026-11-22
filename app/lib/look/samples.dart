@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import '../protocol.dart';
+import 'develop.dart';
 import 'film_engine.dart';
 import 'film_look.dart';
 import 'sensor_look.dart';
@@ -39,6 +40,12 @@ class SampleLibrary {
     final r = (rgba: bytes.buffer.asUint8List(), w: img.width, h: img.height);
     img.dispose();
     return _cache[key] = r;
+  }
+
+  /// Decoded sample pixels at [width] (cached), for off-thread rendering.
+  Future<PreviewImage> pixels(Sample s, int width) async {
+    final r = await _load(s, width);
+    return PreviewImage(r.rgba, r.w, r.h);
   }
 
   /// The sample as the camera would have produced it with [params].

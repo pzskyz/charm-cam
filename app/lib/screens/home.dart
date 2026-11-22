@@ -7,6 +7,8 @@ import '../look/film_strip.dart';
 import '../develop/photo_edit_screen.dart';
 import '../develop/photo_picker.dart';
 import '../look/look_store.dart';
+import '../presets/preset_store.dart';
+import '../presets/presets_tab.dart';
 import '../transfer/photo_saver.dart';
 import '../ui/brand.dart';
 import '../look/samples.dart';
@@ -21,12 +23,14 @@ class HomeScreen extends StatefulWidget {
     required this.link,
     required this.transferFactory,
     required this.looks,
+    required this.presets,
     required this.picker,
     required this.saver,
   });
   final CameraLink link;
   final TransferFactory transferFactory;
   final LookStore looks;
+  final PresetStore presets;
   final PhotoPicker picker;
   final PhotoSaver saver;
 
@@ -59,20 +63,22 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(index: tab, children: [
             switch (link.state) {
               LinkState.connected => _Connected(
-                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks),
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets),
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
                       label: link.reconnecting ? 'Camera lost, reconnecting…' : 'Looking for the camera…')),
               LinkState.disconnected => _Disconnected(link: link),
             },
-            DevelopTab(looks: widget.looks, picker: widget.picker, saver: widget.saver),
+            PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver),
+            DevelopTab(presets: widget.presets, picker: widget.picker, saver: widget.saver),
           ]),
           bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: const [
               NavigationDestination(key: Key('tab-camera'), icon: Icon(Icons.photo_camera_outlined), selectedIcon: Icon(Icons.photo_camera), label: 'Camera'),
+              NavigationDestination(key: Key('tab-presets'), icon: Icon(Icons.filter_vintage_outlined), selectedIcon: Icon(Icons.filter_vintage), label: 'Presets'),
               NavigationDestination(key: Key('tab-develop'), icon: Icon(Icons.auto_fix_normal_outlined), selectedIcon: Icon(Icons.auto_fix_high), label: 'Develop'),
             ],
           ),
@@ -82,8 +88,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
 /// Pick a photo from the phone and develop it with any film look. No camera needed.
 class DevelopTab extends StatelessWidget {
-  const DevelopTab({super.key, required this.looks, required this.picker, required this.saver});
-  final LookStore looks;
+  const DevelopTab({super.key, required this.presets, required this.picker, required this.saver});
+  final PresetStore presets;
   final PhotoPicker picker;
   final PhotoSaver saver;
 
@@ -91,7 +97,7 @@ class DevelopTab extends StatelessWidget {
     final path = await picker.pick();
     if (path == null || !context.mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => PhotoEditScreen(path: path, looks: looks, saver: saver)));
+        builder: (_) => PhotoEditScreen(path: path, presets: presets, saver: saver)));
   }
 
   @override
@@ -163,8 +169,9 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets});
   final LookStore looks;
+  final PresetStore presets;
   final CameraLink link;
   final SampleLibrary library;
   final TransferFactory transferFactory;
@@ -232,7 +239,10 @@ class _Connected extends StatelessWidget {
         presets: s.flat ? [for (final _ in link.presets) flatSensor] : link.presets,
         selectedId: s.film.isEmpty ? null : s.film,
         enabled: !s.digital,
-        onTap: (id) => link.command('film:$id'),
+        onTap: (id) {
+          presets.recordUse(id);
+          link.command('film:$id');
+        },
       )),
       const SizedBox(height: 16),
       OutlinedButton.icon(

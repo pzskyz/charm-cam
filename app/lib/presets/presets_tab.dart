@@ -1,0 +1,224 @@
+import 'package:flutter/material.dart';
+import '../look/samples.dart';
+import '../transfer/photo_saver.dart';
+import '../develop/photo_picker.dart';
+import 'preset.dart';
+import 'preset_detail.dart';
+import 'preset_store.dart';
+import 'thumb_cache.dart';
+
+/// Browse the whole preset library: search, filter by brand / style, sort by priority.
+class PresetsTab extends StatefulWidget {
+  const PresetsTab({super.key, required this.presets, required this.library, required this.picker, required this.saver});
+  final PresetStore presets;
+  final SampleLibrary library;
+  final PhotoPicker picker;
+  final PhotoSaver saver;
+
+  @override
+  State<PresetsTab> createState() => _PresetsTabState();
+}
+
+class _PresetsTabState extends State<PresetsTab> {
+  late final PresetThumbCache thumbs = PresetThumbCache(widget.library);
+  String? filter;
+  String query = '';
+  PresetSort sort = PresetSort.priority;
+  Sample sample = samples.firstWhere((s) => s.group == 'Neutral');
+
+  @override
+  void initState() {
+    super.initState();
+    widget.presets.addListener(_refresh);
+    thumbs.addListener(_refresh);
+    _ensure();
+  }
+
+  @override
+  void dispose() {
+    widget.presets.removeListener(_refresh);
+    thumbs.removeListener(_refresh);
+    thumbs.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  List<Preset> get _shown => widget.presets.list(filter: filter, query: query, sort: sort);
+
+  void _ensure() => thumbs.ensure(sample, widget.presets.all);
+
+  Future<void> _import() async {
+    final c = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import preset'),
+        content: TextField(
+          key: const Key('import-text'),
+          controller: c,
+          maxLines: 6,
+          decoration: const InputDecoration(hintText: 'Paste the preset JSON here'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Import')),
+        ],
+      ),
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    try {
+      final p = await widget.presets.importJson(text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Imported "${p.name}"')));
+      _ensure();
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _shown;
+    final scheme = Theme.of(context).colorScheme;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              key: const Key('preset-search'),
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Search ${widget.presets.all.length} presets',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+              ),
+              onChanged: (v) => setState(() => query = v),
+            ),
+          ),
+          PopupMenuButton<PresetSort>(
+            key: const Key('preset-sort'),
+            icon: const Icon(Icons.sort),
+            tooltip: 'Sort',
+            initialValue: sort,
+            onSelected: (v) => setState(() => sort = v),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: PresetSort.priority, child: Text('Priority (favourites, most used)')),
+              PopupMenuItem(value: PresetSort.name, child: Text('Name A–Z')),
+              PopupMenuItem(value: PresetSort.newest, child: Text('Newest first')),
+            ],
+          ),
+          IconButton(key: const Key('preset-import'), tooltip: 'Import preset', icon: const Icon(Icons.download_outlined), onPressed: _import),
+        ]),
+      ),
+      SizedBox(
+        height: 46,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
+          for (final f in [null, ...presetFilters])
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+              child: FilterChip(
+                key: Key('filter-${f ?? 'All'}'),
+                label: Text(f ?? 'All', style: const TextStyle(fontSize: 12)),
+                selected: filter == f,
+                onSelected: (_) => setState(() => filter = f),
+              ),
+            ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(children: [
+          Text('${list.length} presets · preview on', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(width: 8),
+          for (final g in sampleGroups)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: ChoiceChip(
+                key: Key('psample-$g'),
+                label: Text(g, style: const TextStyle(fontSize: 11)),
+                visualDensity: VisualDensity.compact,
+                selected: sample.group == g,
+                onSelected: (_) {
+                  setState(() => sample = samples.firstWhere((s) => s.group == g));
+                  _ensure();
+                },
+              ),
+            ),
+        ]),
+      ),
+      Expanded(
+        child: list.isEmpty
+            ? Center(
+                child: Text(
+                  filter == 'Favourites'
+                      ? 'No favourites yet.\nOpen a preset and tap the star.'
+                      : filter == 'Mine'
+                          ? 'You have no presets of your own yet.\nCustomize any preset and save it as new.'
+                          : 'No presets match.',
+                  textAlign: TextAlign.center,
+                ),
+              )
+            : GridView.builder(
+                padding: const EdgeInsets.all(10),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: 0.82),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final p = list[i];
+                  final st = widget.presets.stat(p.id);
+                  final img = thumbs.get(sample, p);
+                  return InkWell(
+                    key: Key('preset-tile-${p.id}'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => PresetDetailScreen(
+                            presets: widget.presets, presetId: p.id, library: widget.library, picker: widget.picker, saver: widget.saver),
+                      ));
+                      _ensure();
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      ),
+                      child: Column(children: [
+                        Expanded(
+                          child: Stack(fit: StackFit.expand, children: [
+                            ClipRRect(
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+                              child: img == null ? const ColoredBox(color: Colors.black12) : RawImage(image: img, fit: BoxFit.cover),
+                            ),
+                            if (st.fav) const Positioned(top: 4, right: 4, child: Icon(Icons.star, size: 18, color: Colors.amber)),
+                            if (!p.builtin)
+                              Positioned(
+                                top: 4,
+                                left: 4,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(6)),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    child: Text('MINE', style: TextStyle(fontSize: 9, color: scheme.onPrimary, fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                              ),
+                          ]),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
+                          child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ),
+                  );
+                },
+              ),
+      ),
+    ]);
+  }
+}

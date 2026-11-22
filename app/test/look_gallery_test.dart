@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:charm_cam_app/presets/preset_store.dart';
+import 'package:charm_cam_app/look/look_store.dart';
 import 'package:image/image.dart' as img;
 import 'package:charm_cam_app/look/film_engine.dart';
 import 'package:charm_cam_app/look/film_look.dart';
@@ -37,16 +39,18 @@ void main() {
     for (final name in ['bright_2', 'neutral_1', 'dark_1']) {
       final src = img.decodeJpg(File('assets/samples/$name.jpg').readAsBytesSync())!;
       final base = img.copyResize(src, width: 240).convert(numChannels: 4);
-      final ids = defaultLooks.keys.toList();
+      final all = PresetStore(LookStore()).all.where((p) => !p.builtin || p.cameraFilm == null).toList();
+      final ids = [for (final p in all) p.id];
+      final lookOf = {for (final p in all) p.id: p.look};
       final cols = 6, w = base.width, h = base.height;
       final sheet = img.Image(width: w * cols, height: h * ((ids.length + cols - 1) ~/ cols), numChannels: 4);
       for (var n = 0; n < ids.length; n++) {
         final px = Uint8List.fromList(base.toUint8List());
-        applyFilmLook(px, w, h, defaultLooks[ids[n]]!);
+        applyFilmLook(px, w, h, lookOf[ids[n]]!);
         final tile = img.Image.fromBytes(width: w, height: h, bytes: px.buffer, numChannels: 4);
         img.compositeImage(sheet, tile, dstX: (n % cols) * w, dstY: (n ~/ cols) * h);
       }
-      File('$dir/sheet_$name.png').writeAsBytesSync(img.encodePng(sheet));
+      File('$dir/sheet_lib_$name.png').writeAsBytesSync(img.encodePng(sheet));
     }
   });
 }

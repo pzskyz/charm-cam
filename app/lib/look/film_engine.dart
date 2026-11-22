@@ -6,7 +6,10 @@ import 'film_look.dart';
 /// Stages: tone + white balance + channel curves (one LUT per channel) ->
 /// black & white mix OR colour (saturation / vibrance / 8 colour bands) ->
 /// split toning -> vignette -> grain.
-void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7}) {
+/// [strength] 0..1 blends the result with the untouched photo (preset intensity).
+void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7, double strength = 1.0}) {
+  final k = strength.clamp(0.0, 1.0);
+  if (k == 0) return;
   final lutR = Uint8List(256), lutG = Uint8List(256), lutB = Uint8List(256);
   _buildLuts(L, lutR, lutG, lutB);
 
@@ -26,6 +29,7 @@ void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7}) {
     final ny = (y * invH - 0.5) * 2;
     for (var x = 0; x < w; x++) {
       final i = (y * w + x) * 4;
+      final o0 = px[i], o1 = px[i + 1], o2 = px[i + 2];
       var r = lutR[px[i]] / 255.0, g = lutG[px[i + 1]] / 255.0, b = lutB[px[i + 2]] / 255.0;
 
       if (L.mono) {
@@ -135,9 +139,15 @@ void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7}) {
         r += n; g += n; b += n;
       }
 
-      px[i] = _b8(r);
-      px[i + 1] = _b8(g);
-      px[i + 2] = _b8(b);
+      if (k >= 1) {
+        px[i] = _b8(r);
+        px[i + 1] = _b8(g);
+        px[i + 2] = _b8(b);
+      } else {
+        px[i] = (o0 + (_b8(r) - o0) * k).round();
+        px[i + 1] = (o1 + (_b8(g) - o1) * k).round();
+        px[i + 2] = (o2 + (_b8(b) - o2) * k).round();
+      }
     }
   }
 }

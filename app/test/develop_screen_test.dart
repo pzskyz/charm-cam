@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:charm_cam_app/develop/photo_edit_screen.dart';
 import 'package:charm_cam_app/look/look_store.dart';
+import 'package:charm_cam_app/presets/preset_store.dart';
 import 'package:charm_cam_app/transfer/photo_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +19,7 @@ void main() {
     final src = img.Image(width: 64, height: 48)..clear(img.ColorRgb8(200, 150, 100));
     final jpg = Uint8List.fromList(img.encodeJpg(src));
     await t.pumpWidget(MaterialApp(
-        home: PhotoEditScreen(path: '/fake.jpg', bytes: jpg, looks: LookStore(), saver: saver)));
+        home: PhotoEditScreen(path: '/fake.jpg', bytes: jpg, presets: PresetStore(LookStore()), saver: saver)));
     for (var i = 0; i < 50 && find.byKey(const Key('pe-film-cyano')).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pump();

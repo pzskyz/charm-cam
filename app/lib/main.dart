@@ -7,6 +7,7 @@ import 'link/mock_camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'develop/photo_picker.dart';
 import 'look/look_store.dart';
+import 'presets/preset_store.dart';
 import 'screens/home.dart';
 import 'transfer/photo_saver.dart';
 import 'transfer/photo_source.dart';
@@ -19,16 +20,20 @@ const _useMock = bool.fromEnvironment('MOCK');
 Future<void> main() async {
   // FlutterReactiveBle starts talking to the platform when it is created.
   WidgetsFlutterBinding.ensureInitialized();
-  final looks = LookStore(await SharedPreferences.getInstance());
+  final prefs = await SharedPreferences.getInstance();
+  final looks = LookStore(prefs);
+  final presets = PresetStore(looks, prefs);
   runApp(_useMock
     ? CharmCamApp(
         looks: looks,
+        presets: presets,
         link: MockCameraLink(),
         transferFactory: (l) => TransferController(
             link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf),
       )
     : CharmCamApp(
         looks: looks,
+        presets: presets,
         link: BleCameraLink(),
         transferFactory: (l) => TransferController(
             link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf),
@@ -41,19 +46,41 @@ class _NoopSaver implements PhotoSaver {
 }
 
 class CharmCamApp extends StatelessWidget {
-  CharmCamApp({
+  const CharmCamApp._({
     super.key,
     required this.link,
     required this.transferFactory,
+    required this.looks,
+    required this.presets,
+    required this.picker,
+    required this.saver,
+  });
+
+  /// Stores, picker and saver default to in-memory / real ones (tests override them).
+  factory CharmCamApp({
+    Key? key,
+    required CameraLink link,
+    required TransferFactory transferFactory,
     LookStore? looks,
+    PresetStore? presets,
     PhotoPicker? picker,
     PhotoSaver? saver,
-  })  : looks = looks ?? LookStore(),
-        picker = picker ?? AndroidPhotoPicker(),
-        saver = saver ?? GallerySaver();
+  }) {
+    final l = looks ?? LookStore();
+    return CharmCamApp._(
+      key: key,
+      link: link,
+      transferFactory: transferFactory,
+      looks: l,
+      presets: presets ?? PresetStore(l),
+      picker: picker ?? AndroidPhotoPicker(),
+      saver: saver ?? GallerySaver(),
+    );
+  }
   final CameraLink link;
   final TransferFactory transferFactory;
   final LookStore looks;
+  final PresetStore presets;
   final PhotoPicker picker;
   final PhotoSaver saver;
 
@@ -64,6 +91,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, picker: picker, saver: saver),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, picker: picker, saver: saver),
       );
 }

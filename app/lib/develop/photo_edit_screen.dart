@@ -2,22 +2,34 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../films_data.dart';
 import '../look/develop.dart';
 import '../look/develop_editor.dart';
 import '../look/film_look.dart';
-import '../look/look_store.dart';
+import '../presets/preset.dart';
+import '../presets/preset_detail.dart' show askName;
+import '../presets/preset_store.dart';
+import '../presets/thumb_cache.dart';
 import '../transfer/photo_saver.dart';
 import '../ui/brand.dart';
 
-/// Pick a film, fine-tune it and export the developed photo to the gallery.
-/// Works on any photo from the phone: no camera needed.
+/// Pick a preset, set its intensity, fine-tune and export the developed photo
+/// to the gallery. Works on any photo from the phone: no camera needed.
 class PhotoEditScreen extends StatefulWidget {
-  const PhotoEditScreen({super.key, required this.path, required this.looks, required this.saver, this.bytes});
+  const PhotoEditScreen({
+    super.key,
+    required this.path,
+    required this.presets,
+    required this.saver,
+    this.bytes,
+    this.initialPresetId,
+    this.initialStrength,
+  });
   final String path;
   final Uint8List? bytes; // tests: skip reading the file
-  final LookStore looks;
+  final PresetStore presets;
   final PhotoSaver saver;
+  final String? initialPresetId;
+  final double? initialStrength;
 
   @override
   State<PhotoEditScreen> createState() => _PhotoEditScreenState();
@@ -29,10 +41,15 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   PreviewImage? _preview;
   ui.Image? _shown, _original;
   final _thumbs = <String, ui.Image>{};
-  String film = originalId;
+  String presetId = originalId;
   FilmLook look = FilmLook.identity;
+  double strength = 1.0;
+  String? filter;
   bool compare = false, exporting = false, loadFailed = false;
   int _token = 0;
+
+  PresetStore get store => widget.presets;
+  Preset? get preset => presetId.isEmpty ? null : store.byId(presetId);
 
   @override
   void initState() {
@@ -47,8 +64,14 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       final p = await loadPreview(bytes, maxSide: 960);
       if (p == null) throw 'Not a readable image';
       _preview = p;
-      _original = await _toImage(p.rgba, p.width, p.height);
+      _original = await imageFromRgba(p.rgba, p.width, p.height);
       if (!mounted) return;
+      final first = widget.initialPresetId;
+      if (first != null && store.byId(first) != null) {
+        presetId = first;
+        look = store.byId(first)!.look;
+        strength = widget.initialStrength ?? store.strengthOf(first);
+      }
       setState(() {});
       _render();
       _makeThumbs(bytes);
@@ -57,22 +80,13 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     }
   }
 
-  Future<ui.Image> _toImage(Uint8List rgba, int w, int h) async {
-    final buf = await ui.ImmutableBuffer.fromUint8List(rgba);
-    final desc = ui.ImageDescriptor.raw(buf, width: w, height: h, pixelFormat: ui.PixelFormat.rgba8888);
-    return (await (await desc.instantiateCodec()).getNextFrame()).image;
-  }
-
   Future<void> _makeThumbs(Uint8List bytes) async {
-    final small = await loadPreview(bytes, maxSide: 150);
+    final small = await loadPreview(bytes, maxSide: 130);
     if (small == null) return;
-    final looks = {
-      for (final f in factoryFilms) f.id: widget.looks.lookOf(f.id),
-    };
-    final out = await renderThumbs(small, looks);
-    final imgs = <String, ui.Image>{originalId: await _toImage(small.rgba, small.width, small.height)};
+    final out = await renderThumbs(small, {for (final p in store.all) p.id: p.look});
+    final imgs = <String, ui.Image>{originalId: await imageFromRgba(small.rgba, small.width, small.height)};
     for (final e in out.entries) {
-      imgs[e.key] = await _toImage(e.value, small.width, small.height);
+      imgs[e.key] = await imageFromRgba(e.value, small.width, small.height);
     }
     if (!mounted) return;
     setState(() => _thumbs.addAll(imgs));
@@ -82,8 +96,8 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     final p = _preview;
     if (p == null) return;
     final t = ++_token;
-    final px = await renderLook(p, look);
-    final img = await _toImage(px, p.width, p.height);
+    final px = await renderLook(p, look, strength: strength);
+    final img = await imageFromRgba(px, p.width, p.height);
     if (!mounted || t != _token) {
       img.dispose();
       return;
@@ -95,8 +109,10 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   }
 
   void _pick(String id) {
-    film = id;
-    look = id.isEmpty ? FilmLook.identity : widget.looks.lookOf(id);
+    presetId = id;
+    final p = id.isEmpty ? null : store.byId(id);
+    look = p?.look ?? FilmLook.identity;
+    strength = p == null ? 1.0 : store.strengthOf(id);
     setState(() {});
     _render();
   }
@@ -107,9 +123,10 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     setState(() => exporting = true);
     String msg;
     try {
-      final out = await developImage(src, look);
+      final out = await developImage(src, look, strength: strength);
       if (out == null) throw 'Could not process the photo';
       await widget.saver.save(out, 'charm_${DateTime.now().millisecondsSinceEpoch}');
+      if (presetId.isNotEmpty) await store.recordUse(presetId, strength: strength);
       msg = 'Saved to the gallery (album "Charm-Cam")';
     } catch (e) {
       msg = 'Export failed: $e';
@@ -117,6 +134,18 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     if (!mounted) return;
     setState(() => exporting = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _saveAsNew() async {
+    final base = preset;
+    final n = await askName(context, title: 'Save as new preset', initial: base == null ? 'My preset' : '${base.name} (edited)');
+    if (n == null || !mounted) return;
+    final p = await store.create(name: n, look: look, tags: base?.tags ?? const {});
+    if (!mounted) return;
+    await store.setStrength(p.id, strength);
+    if (!mounted) return;
+    setState(() => presetId = p.id);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved "${p.name}" to My presets')));
   }
 
   @override
@@ -129,12 +158,13 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     super.dispose();
   }
 
-  String _name(String id) =>
-      id.isEmpty ? 'Original' : (factoryFilms.where((f) => f.id == id).firstOrNull?.name ?? id);
+  String _name(String id) => id.isEmpty ? 'Original' : (store.byId(id)?.name ?? id);
 
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
+    final ids = [originalId, ...store.list(filter: filter).map((p) => p.id)];
+    final edited = preset != null && preset!.look != look;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Develop photo'),
@@ -154,7 +184,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
               : Stack(children: [
                   Column(children: [
                     SizedBox(
-                      height: h * 0.40,
+                      height: h * 0.36,
                       width: double.infinity,
                       child: Listener(
                         onPointerDown: (_) => setState(() => compare = true),
@@ -173,7 +203,10 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                               decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                                child: Text(compare ? 'Original' : '${_name(film)} · hold to compare',
+                                child: Text(
+                                    compare
+                                        ? 'Original'
+                                        : '${_name(presetId)}${edited ? ' (edited)' : ''} · hold to compare',
                                     style: const TextStyle(color: Colors.white, fontSize: 12)),
                               ),
                             ),
@@ -182,12 +215,28 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                       ),
                     ),
                     SizedBox(
-                      height: 104,
+                      height: 40,
+                      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+                        for (final f in [null, ...presetFilters])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                            child: FilterChip(
+                              key: Key('pe-filter-${f ?? 'All'}'),
+                              label: Text(f ?? 'All', style: const TextStyle(fontSize: 11)),
+                              visualDensity: VisualDensity.compact,
+                              selected: filter == f,
+                              onSelected: (_) => setState(() => filter = f),
+                            ),
+                          ),
+                      ]),
+                    ),
+                    SizedBox(
+                      height: 98,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         children: [
-                          for (final id in [originalId, ...factoryFilms.map((f) => f.id)])
+                          for (final id in ids)
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
                               child: InkWell(
@@ -195,18 +244,18 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                 borderRadius: BorderRadius.circular(8),
                                 onTap: () => _pick(id),
                                 child: Container(
-                                  width: 84,
+                                  width: 80,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                        color: id == film ? Theme.of(context).colorScheme.primary : Colors.transparent, width: 2),
+                                        color: id == presetId ? Theme.of(context).colorScheme.primary : Colors.transparent, width: 2),
                                   ),
                                   child: Column(children: [
                                     ClipRRect(
                                       borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
                                       child: SizedBox(
-                                        height: 64,
-                                        width: 84,
+                                        height: 60,
+                                        width: 80,
                                         child: _thumbs[id] == null
                                             ? const ColoredBox(color: Colors.black12)
                                             : RawImage(image: _thumbs[id], fit: BoxFit.cover),
@@ -223,26 +272,37 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                     ),
                     Expanded(
                       child: ListView(children: [
+                        if (presetId.isNotEmpty)
+                          ListTile(
+                            dense: true,
+                            title: Text('Intensity ${(strength * 100).round()}%', key: const Key('pe-strength-label')),
+                            subtitle: Slider(
+                              key: const Key('pe-strength'),
+                              value: strength,
+                              divisions: 20,
+                              label: '${(strength * 100).round()}%',
+                              onChanged: (v) {
+                                strength = v;
+                                setState(() {});
+                                _render();
+                              },
+                              onChangeEnd: (v) => store.setStrength(presetId, v),
+                            ),
+                          ),
                         DevelopEditor(look: look, onChanged: (l) {
                           look = l;
                           setState(() {});
                           _render();
                         }),
-                        if (film.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: OutlinedButton.icon(
-                              key: const Key('save-look'),
-                              icon: const Icon(Icons.bookmark_add_outlined),
-                              label: Text('Save as the ${_name(film)} look'),
-                              onPressed: () async {
-                                await widget.looks.set(film, look);
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(const SnackBar(content: Text('Look saved for this film')));
-                              },
-                            ),
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: OutlinedButton.icon(
+                            key: const Key('save-new-preset'),
+                            icon: const Icon(Icons.bookmark_add_outlined),
+                            label: const Text('Save as new preset'),
+                            onPressed: _saveAsNew,
                           ),
+                        ),
                         const SizedBox(height: 24),
                       ]),
                     ),
