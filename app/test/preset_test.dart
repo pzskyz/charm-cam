@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  packTests();
   test('library is large, ids unique, every look valid', () async {
     final s = PresetStore(LookStore());
     final all = s.all;
@@ -84,5 +85,35 @@ void main() {
     expect(again.strengthOf('hp5'), closeTo(0.35, 1e-9));
     expect(again.stat('lib:kodachrome').uses, 2);
     expect(s.list(query: 'teal').isNotEmpty, isTrue);
+  });
+}
+
+void packTests() {
+  test('Li and Ka packs: 21 + 28 fixed presets with the agreed names, all distinct', () {
+    final s = PresetStore(LookStore());
+    final li = s.list(filter: 'Li'), ka = s.list(filter: 'Ka');
+    expect(li.length, 21);
+    expect(ka.length, 28);
+    expect(li.map((p) => p.name).toSet(), {for (var i = 1; i <= 21; i++) 'Li${i.toString().padLeft(2, '0')}'});
+    expect(ka.map((p) => p.name).toSet(), {for (var i = 1; i <= 27; i++) 'Ka${i.toString().padLeft(2, '0')}', 'Ka200'});
+    final all = [...li, ...ka];
+    expect(all.every((p) => p.builtin), isTrue);
+    final looks = all.map((p) => p.look).toSet();
+    expect(looks.length, all.length); // no two identical recipes
+    for (final p in all) {
+      expect(p.look, isNot(FilmLook.identity), reason: p.name);
+    }
+  });
+
+  test('lerp: endpoints are the inputs, middle is between', () {
+    const a = FilmLook(contrast: -0.2, shadowTint: 0x000000, shadowAmt: 0.0, grain: 0.0);
+    const b = FilmLook(contrast: 0.4, shadowTint: 0xFF8040, shadowAmt: 0.6, grain: 0.8, mono: true);
+    expect(FilmLook.lerp(a, b, 0).contrast, a.contrast);
+    expect(FilmLook.lerp(a, b, 1).contrast, b.contrast);
+    final m = FilmLook.lerp(a, b, 0.5);
+    expect(m.contrast, closeTo(0.1, 1e-9));
+    expect(m.grain, closeTo(0.4, 1e-9));
+    expect(m.shadowTint, 0x804020);
+    expect(m.mono, isTrue);
   });
 }

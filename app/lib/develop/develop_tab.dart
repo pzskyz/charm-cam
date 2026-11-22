@@ -73,8 +73,7 @@ class _DevelopTabState extends State<DevelopTab> {
             const Text('Develop any photo', style: TextStyle(fontSize: 20)),
             const SizedBox(height: 8),
             const Text(
-              'Pick a photo from your phone, choose a film look, fine-tune it and export it to the gallery. '
-              'Everything you export is listed here.',
+              'Pick a photo, choose a look, export.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -171,8 +170,8 @@ class ExportViewer extends StatelessWidget {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: const Text('Remove from list?'),
-                  content: const Text('The copy kept by the app is deleted. Photos already in your gallery stay there.'),
+                  title: const Text('Remove?'),
+                  content: const Text('Gallery copies stay.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
                     FilledButton(key: const Key('history-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),

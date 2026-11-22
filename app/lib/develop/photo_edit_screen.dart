@@ -266,7 +266,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                     compare
                                         ? 'Original'
                                         : dragging || hasLook
-                                            ? '${_name(presetId)}${edited ? ' (edited)' : ''} · ${(strength * 100).round()}% · drag to adjust, hold to compare'
+                                            ? '${_name(presetId)}${edited ? ' (edited)' : ''} · ${(strength * 100).round()}%'
                                             : 'Original · pick a preset below',
                                     style: const TextStyle(color: Colors.white, fontSize: 12)),
                               ),
@@ -339,7 +339,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                             child: OutlinedButton.icon(
                               key: const Key('match-ref'),
                               icon: const Icon(Icons.auto_fix_high),
-                              label: const Text('Match the vibe of another photo'),
+                              label: const Text('Match another photo'),
                               onPressed: matching ? null : _chooseRef,
                             ),
                           ),
@@ -350,16 +350,12 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                             child: Padding(
                               padding: const EdgeInsets.all(12),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                const Text('Suggested settings from your reference', style: TextStyle(fontWeight: FontWeight.bold)),
+                                const Text('Suggested settings', style: TextStyle(fontWeight: FontWeight.bold)),
                                 const SizedBox(height: 4),
-                                if (matchNotes!.isEmpty) const Text('Your photo already has this look; nothing to change.'),
+                                if (matchNotes!.isEmpty) const Text('Nothing to change.'),
                                 for (final n in matchNotes!) Text('• $n', style: const TextStyle(fontSize: 13)),
                                 const SizedBox(height: 6),
-                                const Text(
-                                  'Fitted to the colours and tones of the reference, so a very different scene gives a rougher match. '
-                                  'Fine-tune with the sliders below, then save it as a preset.',
-                                  style: TextStyle(fontSize: 11),
-                                ),
+                                const Text('Fine-tune below, then save as a preset.', style: TextStyle(fontSize: 11)),
                               ]),
                             ),
                           ),

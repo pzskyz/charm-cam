@@ -70,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
-                      label: link.reconnecting ? 'Camera lost, reconnecting…' : 'Looking for the camera…')),
+                      label: link.reconnecting ? 'Reconnecting…' : 'Looking for the camera…')),
               LinkState.disconnected => _Disconnected(link: link),
             },
             PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver, history: widget.history),

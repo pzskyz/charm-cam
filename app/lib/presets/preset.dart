@@ -87,6 +87,8 @@ class Preset {
 /// Fixed filter chips of the library.
 const presetFilters = [
   'Favourites',
+  'Li',
+  'Ka',
   'Kodak',
   'Fujifilm',
   'Ilford',

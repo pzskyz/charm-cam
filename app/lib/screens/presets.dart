@@ -94,8 +94,8 @@ class _PresetsScreenState extends State<PresetsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               widget.link.state == LinkState.connecting
-                  ? 'Camera lost, reconnecting… your edits are kept.'
-                  : 'Camera disconnected. Your edits are kept; connect again to save them.',
+                  ? 'Reconnecting… edits kept.'
+                  : 'Disconnected. Edits kept.',
               style: const TextStyle(fontSize: 13),
             ),
           ),

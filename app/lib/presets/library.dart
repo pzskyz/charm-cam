@@ -1,6 +1,7 @@
 import '../films_data.dart';
 import '../look/film_look.dart';
 import '../look/looks_data.dart';
+import 'packs.dart';
 import 'preset.dart';
 
 // Hand-tuned impressions of well-known stocks and styles, not measurements.
@@ -281,6 +282,7 @@ List<Preset> builtinPresets(FilmLook Function(String filmId) cameraLook) => [
           builtin: true,
           cameraFilm: f.id,
         ),
+      ...packPresets,
       for (final p in _extra)
         Preset(id: 'lib:${p.id}', name: p.name, desc: p.desc, tags: p.tags, look: p.look, builtin: true),
     ];

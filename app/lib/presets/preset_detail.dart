@@ -11,6 +11,7 @@ import '../look/live_render.dart';
 import '../look/samples.dart';
 import '../transfer/photo_saver.dart';
 import 'preset.dart';
+import 'preset_mix.dart';
 import 'preset_store.dart';
 
 /// A big preview of [look] on a sample photo. Re-renders off the UI thread and
@@ -92,7 +93,7 @@ class _SamplePreviewState extends State<SamplePreview> {
               decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                child: Text('${(widget.strength * 100).round()}% · drag to adjust',
+                child: Text('${(widget.strength * 100).round()}%',
                     style: const TextStyle(color: Colors.white, fontSize: 12)),
               ),
             ),
@@ -327,7 +328,7 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
         if (p.cameraFilm != null)
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Text('Also a film slot on the camera: it is developed with this look when you download its rolls.',
+            child: Text('Camera film slot',
                 style: TextStyle(fontSize: 12)),
           ),
         if (sample.path != null)
@@ -336,7 +337,7 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
             child: FilledButton.icon(
               key: const Key('apply-save'),
               icon: const Icon(Icons.save_alt),
-              label: Text('Apply to my photo & save (${(strength * 100).round()}%)'),
+              label: Text('Save ${(strength * 100).round()}%'),
               onPressed: () => _applySave(p),
             ),
           ),
@@ -347,17 +348,27 @@ class _PresetDetailScreenState extends State<PresetDetailScreen> {
               child: FilledButton.icon(
                 key: const Key('use-on-photo'),
                 icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('Use on a photo'),
+                label: const Text('Apply'),
                 onPressed: () => _usePhoto(p),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
                 key: const Key('customize'),
                 icon: const Icon(Icons.tune),
-                label: const Text('Customize'),
+                label: const Text('Edit'),
                 onPressed: () => _customize(p),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('mix'),
+                icon: const Icon(Icons.blender_outlined),
+                label: const Text('Mix'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => PresetMixScreen(presets: store, a: p, library: widget.library, sample: sample.path == null ? sample : null))),
               ),
             ),
           ]),

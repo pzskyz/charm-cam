@@ -113,6 +113,29 @@ class FilmLook {
         grain: grain ?? this.grain, grainSize: grainSize ?? this.grainSize, vignette: vignette ?? this.vignette,
       );
 
+  /// Blend of [a] (t = 0) and [b] (t = 1), for mixing two presets.
+  static FilmLook lerp(FilmLook a, FilmLook b, double t) {
+    double f(double x, double y) => t <= 0 ? x : (t >= 1 ? y : x + (y - x) * t);
+    int c(int x, int y) {
+      int ch(int sh) => (((x >> sh) & 255) + ((((y >> sh) & 255) - ((x >> sh) & 255)) * t)).round();
+      return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+    }
+    final near = t < 0.5 ? a : b;
+    return FilmLook(
+      exposure: f(a.exposure, b.exposure), contrast: f(a.contrast, b.contrast),
+      highlights: f(a.highlights, b.highlights), shadows: f(a.shadows, b.shadows), fade: f(a.fade, b.fade),
+      saturation: f(a.saturation, b.saturation), vibrance: f(a.vibrance, b.vibrance),
+      bands: [for (var i = 0; i < 8; i++) Band(f(a.bands[i].hue, b.bands[i].hue), f(a.bands[i].sat, b.bands[i].sat), f(a.bands[i].lum, b.bands[i].lum))],
+      temp: f(a.temp, b.temp), tint: f(a.tint, b.tint),
+      shadowTint: c(a.shadowTint, b.shadowTint), shadowAmt: f(a.shadowAmt, b.shadowAmt),
+      highlightTint: c(a.highlightTint, b.highlightTint), highlightAmt: f(a.highlightAmt, b.highlightAmt),
+      balance: f(a.balance, b.balance), mono: near.mono,
+      mixR: f(a.mixR, b.mixR), mixG: f(a.mixG, b.mixG), mixB: f(a.mixB, b.mixB),
+      curveR: near.curveR, curveG: near.curveG, curveB: near.curveB,
+      grain: f(a.grain, b.grain), grainSize: f(a.grainSize, b.grainSize), vignette: f(a.vignette, b.vignette),
+    );
+  }
+
   FilmLook withBand(int i, Band b) {
     final l = List<Band>.of(bands);
     l[i] = b;

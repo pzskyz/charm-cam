@@ -39,7 +39,7 @@ void main() {
     for (final name in ['bright_2', 'neutral_1', 'dark_1']) {
       final src = img.decodeJpg(File('assets/samples/$name.jpg').readAsBytesSync())!;
       final base = img.copyResize(src, width: 240).convert(numChannels: 4);
-      final all = PresetStore(LookStore()).all.where((p) => !p.builtin || p.cameraFilm == null).toList();
+      final all = PresetStore(LookStore()).list().where((p) => p.tags.contains('Li') || p.tags.contains('Ka')).toList()..sort((a, b) => a.name.compareTo(b.name));
       final ids = [for (final p in all) p.id];
       final lookOf = {for (final p in all) p.id: p.look};
       final cols = 6, w = base.width, h = base.height;

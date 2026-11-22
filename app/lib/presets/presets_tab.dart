@@ -143,7 +143,7 @@ class _PresetsTabState extends State<PresetsTab> {
               PopupMenuItem(value: PresetSort.newest, child: Text('Newest first')),
             ],
           ),
-          IconButton(key: const Key('preset-from-ref'), tooltip: 'Create from a reference photo', icon: const Icon(Icons.auto_fix_high), onPressed: _fromReference),
+          IconButton(key: const Key('preset-from-ref'), tooltip: 'From a reference photo', icon: const Icon(Icons.auto_fix_high), onPressed: _fromReference),
           IconButton(key: const Key('preset-import'), tooltip: 'Import preset', icon: const Icon(Icons.download_outlined), onPressed: _import),
         ]),
       ),
@@ -206,9 +206,9 @@ class _PresetsTabState extends State<PresetsTab> {
             ? Center(
                 child: Text(
                   filter == 'Favourites'
-                      ? 'No favourites yet.\nOpen a preset and tap the star.'
+                      ? 'No favourites yet'
                       : filter == 'Mine'
-                          ? 'You have no presets of your own yet.\nCustomize any preset and save it as new.'
+                          ? 'No presets of your own yet'
                           : 'No presets match.',
                   textAlign: TextAlign.center,
                 ),
@@ -252,7 +252,7 @@ class _PresetsTabState extends State<PresetsTab> {
                                   key: Key('quick-save-${p.id}'),
                                   visualDensity: VisualDensity.compact,
                                   iconSize: 18,
-                                  tooltip: 'Apply to my photo and save',
+                                  tooltip: 'Save',
                                   icon: const Icon(Icons.save_alt),
                                   onPressed: () => _quickSave(p),
                                 ),
