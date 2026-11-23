@@ -28,17 +28,25 @@ ActionResult actionDevelop() {
   return ACT_OK;
 }
 
-// Load a new roll of the given film. Refused in digital mode and while a
-// roll is in progress (develop it first).
+// Analog: load a new roll of the given film; refused while a roll is in progress
+// (develop it first). Digital: there are no rolls, so this just picks the look
+// the sensor uses for the next photos (saved).
 // Feedback: red LED blinks N times (N = film number), then the flash LED
 // lights for 1 s (new roll loaded); 3 red blinks if refused.
 ActionResult actionSetFilm(const String& id) {
   int idx = findFilmIndex(id);
   if (idx < 0) return ACT_BAD;
+  if (digitalMode) {
+    digitalFilm = FILM_DEFAULTS[idx].id;
+    saveAppSettings();
+    applyCurrentFilmLook();
+    LOG.printf("Digital look -> %s\n", FILM_DEFAULTS[idx].id);
+    blinkStatusWarning((idx % 4) + 1, 80, 140);
+    return ACT_OK;
+  }
   bool rollInProgress = (rollFilm != "" && !rollDeveloped && rollFrames > 0);
-  if (digitalMode || rollInProgress) {
-    LOG.println(digitalMode ? "Film change refused: digital mode"
-                               : "Film change refused: roll in progress, develop it first");
+  if (rollInProgress) {
+    LOG.println("Film change refused: roll in progress, develop it first");
     blinkStatusWarning(3, 100, 100);
     return ACT_BLOCKED;
   }
@@ -49,7 +57,7 @@ ActionResult actionSetFilm(const String& id) {
 }
 
 ActionResult actionNextFilm() {
-  int cur = findFilmIndex(rollFilm);           // -1 if none loaded
+  int cur = findFilmIndex(digitalMode ? digitalFilm : rollFilm);   // -1 if none loaded
   return actionSetFilm(FILM_DEFAULTS[(cur + 1) % FILM_COUNT].id);
 }
 
@@ -73,6 +81,22 @@ ActionResult actionSetFlash(bool on) {
   LOG.printf("Flash %s\n", flashEnabled ? "enabled" : "disabled");
   if (flashEnabled) blinkFlashFast(1, 150, 0);
   else              blinkStatusWarning(1, 150, 0);
+  return ACT_OK;
+}
+
+// Photo size by id ("vga"...). Measured: once BLE is running, DRAM is too fragmented to start
+// the camera again at a larger size, so the choice is saved and the board restarts; the camera
+// then starts first, with the whole heap. The app reconnects by itself (~8 s).
+ActionResult actionSetSize(const String& id) {
+  int idx = -1;
+  for (int i = 0; i < PHOTO_SIZE_COUNT; i++) if (id == PHOTO_SIZE_ID[i]) idx = i;
+  if (idx < 0 || idx > photoSizeMax()) return ACT_BAD;
+  if (idx == photoSizeActive) { photoSizeIdx = idx; saveAppSettings(); return ACT_OK; }
+  photoSizeIdx = idx;
+  saveAppSettings();
+  LOG.printf("Photo size -> %s (restarting to apply)\n", PHOTO_SIZE_ID[idx]);
+  restartAtMs = millis() + 700;
+  if (restartAtMs == 0) restartAtMs = 1;
   return ACT_OK;
 }
 

@@ -107,11 +107,11 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
 // ---- publishing (main loop) -----------------------------------
 
 static void bleBuildStatus(String& out) {
-  char b[256];
+  char b[320];
   snprintf(b, sizeof(b),
     "{\"v\":2,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"res\":\"%s\"}",
-    digitalMode ? DEFAULT_FILM_ID : rollFilm.c_str(),
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"res\":\"%s\"}",
+    digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
     digitalMode ? 0 : ROLL_SIZE,
@@ -121,6 +121,8 @@ static void bleBuildStatus(String& out) {
     wifiOn ? "true" : "false",
     pairingWindowOpen() ? "true" : "false",
     NimBLEDevice::getNumBonds(),
+    PHOTO_SIZE_ID[photoSizeActive],
+    PHOTO_SIZE_ID[photoSizeMax()],
     bleLastResult.c_str());
   out = b;
 }
@@ -187,6 +189,7 @@ static ActionResult bleRunCommand(const String& c) {
   if (c == "mode:analog")  return actionSetMode(false);
   if (c == "flash:1") return actionSetFlash(true);
   if (c == "flash:0") return actionSetFlash(false);
+  if (c.startsWith("size:")) return actionSetSize(c.substring(5));
   if (c == "flat:1") return actionSetFlat(true);
   if (c == "flat:0") return actionSetFlat(false);
   if (c == "wifi:1") {

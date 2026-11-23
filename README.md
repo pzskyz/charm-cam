@@ -229,6 +229,15 @@ With Wi-Fi + camera + SD + BLE the ESP32's IRAM is nearly full (about **2 KB fre
 
 Film looks are defined in firmware (`films.h`) and applied by the camera itself, so they work without opening the web UI. The active preset table is stored in NVS and falls back to the factory defaults in `films.h`.
 
+## Building for the ESP32-CAM
+
+    arduino-cli compile -b esp32:esp32:esp32cam esp32cam_camera-v1.2
+
+The sketch ships its own `partitions.csv` (two 1.5 MB app slots for OTA). Do **not** build
+with `PartitionScheme=min_spiffs`: on the AI-Thinker board that layout left the 4 MB PSRAM
+unrecognised at boot (measured: `psramFound()` was false), which capped photos at 640x480.
+With this layout PSRAM is found and the app offers sizes up to 1600x1200.
+
 ## Simulator (test without an ESP32-CAM)
 
 `FEATURE_SIM` builds the same firmware for a plain ESP32 / ESP32-S3 / ESP32-C3 board

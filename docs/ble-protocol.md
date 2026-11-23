@@ -48,9 +48,10 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | Field | Meaning |
 |---|---|
 | `v` | protocol version |
-| `film` | loaded film id (digital mode: `natural`; analog with no roll: empty) |
+| `film` | loaded film id (digital mode: the look picked with `film:<id>`, default `natural`; analog with no roll: empty) |
 | `mode` | `analog` or `digital` |
 | `flat` | Flat mode on/off |
+| `sz`, `szm` | photo size now / largest this board can hold (`qvga`, `vga`, `svga`, `xga`, `sxga`, `uxga`); a board without PSRAM stops at `svga` |
 | `fr`, `tot` | frames taken / roll size (digital: photo count / 0) |
 | `dev` | current analog roll already developed |
 | `flash`, `wifi`, `pair` | flash enabled, hotspot running, pairing window open |
@@ -69,7 +70,8 @@ characteristic. Always read Status once after connecting.
 | `cap` | take a photo (same rules as the shutter button) |
 | `dev` | develop the roll and load a fresh roll of the same film |
 | `flat:1` / `flat:0` | Flat mode: the sensor sends a soft neutral image (contrast -1, saturation -1, no effect, auto WB, default gain) whatever the film; the phone applies the look. Persisted. Status `"flat"` |
-| `film:<id>` / `film:next` | load a new roll; `blocked` in digital mode or while a roll is in progress |
+| `size:<id>` | photo size (`qvga` 320x240 … `uxga` 1600x1200); the board saves it and restarts (about 8 s; reconnect) so the camera starts with the whole heap; `bad` above `szm`. Persisted |
+| `film:<id>` / `film:next` | analog: load a new roll, `blocked` while a roll is in progress; digital: pick the look for the next photos (saved) |
 | `mode:analog` / `mode:digital` | switch mode |
 | `flash:1` / `flash:0` | flash on / off |
 | `wifi:1` | start the hotspot with a **one-time random password**, then read the Wi-Fi characteristic |

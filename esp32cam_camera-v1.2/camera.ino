@@ -67,6 +67,7 @@ void shutdownCamera() {
 // most once every 15 s, so a flaky start doesn't need a power cycle.
 bool recoverCamera() {
   if (cameraOK) return true;
+  if (cameraSuspendedForWifi) return false;   // stopped on purpose while the hotspot runs
   static unsigned long lastTry = 0;
   if (lastTry && millis() - lastTry < 15000) return false;
   lastTry = millis();
@@ -74,6 +75,17 @@ bool recoverCamera() {
   cameraOK = initCamera();
   if (cameraOK) applyCurrentFilmLook();
   return cameraOK;
+}
+
+// Largest photo size this board can hold (index into PHOTO_SIZE_ID).
+int photoSizeMax() {
+#if FEATURE_SIM
+  return PHOTO_SIZE_COUNT - 1;
+#else
+  // Measured on a board whose PSRAM does not answer (psramInit() fails): with the SD card and BLE
+  // running, SVGA's ~96 KB JPEG buffer does not fit any more (camera start fails with ESP_FAIL).
+  return psramFound() ? PHOTO_SIZE_COUNT - 1 : 1;
+#endif
 }
 
 bool initCamera() {
@@ -103,28 +115,38 @@ bool initCamera() {
   config.xclk_freq_hz = xclkHz;
   config.pixel_format = PIXFORMAT_JPEG;
 
+  if (!psramFound()) {
+    bool tried = psramInit();   // probe: is PSRAM really absent, or did the automatic init fail?
+    LOG.printf("PSRAM probe: psramInit=%d found=%d\n", tried ? 1 : 0, psramFound() ? 1 : 0);
+  }
   LOG.printf("Memory: heap free %u, largest block %u, PSRAM %u\n", (unsigned)ESP.getFreeHeap(),
              (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getPsramSize());
 
-  // UXGA (1600x1200) requires PSRAM — fall back to SVGA without it
-  if (psramFound()) {
-    config.frame_size   = FRAMESIZE_UXGA;
+  static const framesize_t FS[] = {FRAMESIZE_QVGA, FRAMESIZE_VGA, FRAMESIZE_SVGA, FRAMESIZE_XGA, FRAMESIZE_SXGA, FRAMESIZE_UXGA};
+  const bool hasPsram = psramFound();
+  const int maxSize = photoSizeMax();
+  int want = photoSizeIdx < 0 ? (hasPsram ? PHOTO_SIZE_COUNT - 1 : 1) : photoSizeIdx;
+  if (want > maxSize) want = maxSize;
+
+  // UXGA (1600x1200) requires PSRAM; without it the JPEG buffer lives in DRAM
+  if (hasPsram) {
+    config.frame_size   = FS[want];
     config.jpeg_quality = 10;   // was 8: about a quarter smaller files, no visible difference
     config.fb_count     = 2;
     // Keep the newest frame in the buffers (not the oldest), so a shot only has
     // to wait about one frame instead of flushing stale ones.
     config.grab_mode    = CAMERA_GRAB_LATEST;
-    LOG.println("PSRAM found — UXGA mode");
+    LOG.printf("PSRAM found — %s\n", PHOTO_SIZE_ID[want]);
   } else {
     // Measured on a real board without PSRAM: the driver's default is to put the
     // frame buffer in PSRAM, so it MUST be told to use DRAM or init fails with
     // "frame buffer malloc failed". The largest free DRAM block is ~110 KB and Wi-Fi
-    // and BLE need the rest, so stay at VGA (a ~60 KB JPEG buffer), not SVGA (~96 KB).
+    // and BLE need the rest, so the largest size here is SVGA (a ~96 KB JPEG buffer).
     config.fb_location  = CAMERA_FB_IN_DRAM;
-    config.frame_size   = FRAMESIZE_VGA;
+    config.frame_size   = FS[want];
     config.jpeg_quality = 10;
     config.fb_count     = 1;
-    LOG.println("No PSRAM — VGA, frame buffer in DRAM");
+    LOG.printf("No PSRAM — %s, frame buffer in DRAM\n", PHOTO_SIZE_ID[want]);
   }
 
   // Up to three starts: the driver's normal way, then after a short power
@@ -147,7 +169,17 @@ bool initCamera() {
     if (err != ESP_OK) LOG.printf("Camera start attempt %d failed: 0x%x\n", attempt, err);
     else if (attempt > 1) LOG.printf("Camera started on attempt %d%s\n", attempt, attempt == 3 ? " at the 10 MHz clock" : "");
   }
-  if (err == ESP_OK) xclkHz = config.xclk_freq_hz;   // keep a clock that worked
+  // Not enough memory for the chosen size: step down until it starts.
+  while ((err == ESP_FAIL || err == ESP_ERR_NO_MEM) && !hasPsram && want > 0) {   // only a memory failure, never a sensor one
+    want--;
+    config.frame_size = FS[want];
+    LOG.printf("Camera: trying %s\n", PHOTO_SIZE_ID[want]);
+    err = esp_camera_init(&config);
+  }
+  if (err == ESP_OK) {
+    xclkHz = config.xclk_freq_hz;   // keep a clock that worked
+    photoSizeActive = want;
+  }
   esp_log_level_set("gpio", ESP_LOG_ERROR);
   if (err != ESP_OK) {
     LOG.printf("Camera init failed: 0x%x\n", err);
@@ -214,5 +246,5 @@ void applyFilmLook(const String& id) {
 
 // Apply the look that matches the current mode / loaded roll.
 void applyCurrentFilmLook() {
-  applyFilmLook(digitalMode ? String(DEFAULT_FILM_ID) : rollFilm);
+  applyFilmLook(digitalMode ? digitalFilm : rollFilm);
 }

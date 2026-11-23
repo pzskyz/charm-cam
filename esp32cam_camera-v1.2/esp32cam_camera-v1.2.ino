@@ -130,6 +130,16 @@ int  photoCount       = 0;   // photos in /photos (display only)
 int  digitalSeq       = 0;   // highest digital_N index used
 bool sdCardOK         = false;
 bool cameraOK         = false;   // camera driver is running
+// Photo size (OV2640 JPEG): the sensor goes up to UXGA, but the JPEG frame buffer must fit in
+// memory. Boards without PSRAM keep it in DRAM and stop at SVGA; the largest size is chosen
+// when the camera starts (initCamera), so changing it restarts the camera.
+static const char* const PHOTO_SIZE_ID[]   = {"qvga", "vga", "svga", "xga", "sxga", "uxga"};
+static const int         PHOTO_SIZE_W[]    = {320, 640, 800, 1024, 1280, 1600};
+static const int         PHOTO_SIZE_COUNT  = 6;
+int photoSizeIdx    = -1;   // the user's choice (-1 = default for this board), saved in NVS
+int photoSizeActive = 1;    // what the running camera is set to
+unsigned long restartAtMs = 0;   // != 0: restart the board at this time (lets the BLE answer go out first)
+bool cameraSuspendedForWifi = false;   // boards without PSRAM: the camera is stopped while the hotspot runs (see wifiStart)
 bool wifiOn           = false;   // hotspot + web server running
 String wifiPassNow     = "";      // password of the running hotspot
 
@@ -154,6 +164,7 @@ String apPassword   = DEFAULT_AP_PASSWORD;
 
 // Film roll state (persisted in NVS)
 String rollFilm      = "";
+String digitalFilm   = DEFAULT_FILM_ID;   // look used in digital mode (no roll), saved in NVS
 bool   rollDeveloped = false;
 int    rollFrames    = 0;
 int    rollCount     = 0;
@@ -189,22 +200,23 @@ void setup() {
   LOG.println(">> STEP 1 OK");
   blinkStep(3);            // settings / Wi-Fi policy done
 
-  // Camera
-  LOG.println(">> STEP 2: Camera...");
+  // SD card first: measured on a board without PSRAM, a large camera buffer taken first
+  // left too little memory to mount the card (mount_to_vfs ESP_ERR_NO_MEM).
+  LOG.println(">> STEP 2: SD...");
+  sdCardOK = initSD();
+  LOG.println(">> STEP 2 OK");
+  blinkStep(4);            // SD init finished
+
+  // Camera (takes the largest block that is left; steps down a size if it does not fit)
+  LOG.println(">> STEP 3: Camera...");
   cameraOK = initCamera();
   if (!cameraOK) {
     LOG.println("WARNING: Camera init failed — continuing without camera");
   }
-  LOG.println(">> STEP 2 OK");
-  blinkStep(4);            // camera init finished
-
-  // SD card
-  LOG.println(">> STEP 3: SD...");
-  sdCardOK = initSD();
   loadRollState();
   applyCurrentFilmLook();  // restore film look without needing the web UI
   LOG.println(">> STEP 3 OK");
-  blinkStep(5);            // SD init finished
+  blinkStep(5);            // camera init finished
 
   // Web server routes (registered once; the listener is started with the hotspot)
   LOG.println(">> STEP 4: Web routes...");
@@ -230,6 +242,10 @@ void setup() {
 // LOOP
 // ============================================================
 void loop() {
+  if (restartAtMs && (long)(millis() - restartAtMs) >= 0) {
+    prepareForRestart();
+    ESP.restart();
+  }
   wifiLoop();
 #if FEATURE_BLE
   bleLoop();

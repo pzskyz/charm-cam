@@ -72,7 +72,7 @@ void handleList() {
     while (file) {
       if (!file.isDirectory()) {
         if (!first) json += ",";
-        json += "{\"name\":\"" + String(file.name()) + "\"}";
+        json += "{\"name\":\"" + String(file.name()) + "\",\"size\":" + String((unsigned long)file.size()) + "}";
         first = false;
       }
       file = dir.openNextFile();

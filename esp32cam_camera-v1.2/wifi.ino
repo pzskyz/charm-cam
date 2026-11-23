@@ -19,18 +19,44 @@ void touchWifi() {
 
 // Password in use by the running hotspot: the configured one, or a one-time
 // random one when the app asked for the hotspot over BLE (wifiStartRandom).
+// Bring the camera back after the hotspot freed its memory (no-PSRAM boards).
+// Measured: the Wi-Fi driver leaves DRAM fragmented (largest free block ~43 KB, the VGA
+// buffer needs ~61 KB), so the camera would only come back at a smaller size. A clean boot
+// gives it the whole heap and the size the user chose. The app reconnects by itself.
+static void wifiResumeCamera() {
+#if !FEATURE_SIM
+  if (!cameraSuspendedForWifi) return;
+  LOG.println("Restarting to get the camera back at full size");
+  restartAtMs = millis() + 300;
+  if (restartAtMs == 0) restartAtMs = 1;
+#endif
+}
+
 void wifiStart() {
   if (wifiOn) return;
 
   if (wifiPassNow.length() == 0) wifiPassNow = apPassword;
+#if !FEATURE_SIM
+  // Measured on a board without PSRAM: camera buffer + BLE leave too little DRAM
+  // for the Wi-Fi driver (esp_wifi_init ESP_ERR_NO_MEM). The hotspot is only used
+  // to download photos, so stop the camera while it runs; wifiStop() restarts it.
+  if (!psramFound() && cameraOK) {
+    LOG.printf("Wi-Fi: stopping the camera to free memory (heap %u, largest %u)\n",
+               (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    esp_camera_deinit();
+    cameraOK = false;
+    cameraSuspendedForWifi = true;
+  }
+#endif
   WiFi.mode(WIFI_AP);
   WiFi.setTxPower(WIFI_POWER_8_5dBm);  // lower power = less brownout risk
   bool ok = (wifiPassNow.length() == 0) ? WiFi.softAP(apSsid.c_str())
                                         : WiFi.softAP(apSsid.c_str(), wifiPassNow.c_str());
   if (!ok) {
-    LOG.println("Wi-Fi: softAP failed");
+    LOG.printf("Wi-Fi: softAP failed (heap %u, largest %u)\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
     wifiPassNow = "";
     WiFi.mode(WIFI_OFF);
+    wifiResumeCamera();
     blinkStatusWarning(3, 100, 100);
     return;
   }
@@ -79,6 +105,7 @@ void wifiStop() {
   heartbeatLedOn = false;
   digitalWrite(STATUS_LED_PIN, HIGH);   // LED off
   LOG.println("Wi-Fi OFF");
+  wifiResumeCamera();
 }
 
 // Status LED: Wi-Fi on = 2 short blinks, Wi-Fi off = 1 long blink.
