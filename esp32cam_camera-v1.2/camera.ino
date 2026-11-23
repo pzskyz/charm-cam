@@ -103,6 +103,9 @@ bool initCamera() {
   config.xclk_freq_hz = xclkHz;
   config.pixel_format = PIXFORMAT_JPEG;
 
+  LOG.printf("Memory: heap free %u, largest block %u, PSRAM %u\n", (unsigned)ESP.getFreeHeap(),
+             (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getPsramSize());
+
   // UXGA (1600x1200) requires PSRAM — fall back to SVGA without it
   if (psramFound()) {
     config.frame_size   = FRAMESIZE_UXGA;
@@ -113,10 +116,15 @@ bool initCamera() {
     config.grab_mode    = CAMERA_GRAB_LATEST;
     LOG.println("PSRAM found — UXGA mode");
   } else {
-    config.frame_size   = FRAMESIZE_SVGA;
+    // Measured on a real board without PSRAM: the driver's default is to put the
+    // frame buffer in PSRAM, so it MUST be told to use DRAM or init fails with
+    // "frame buffer malloc failed". The largest free DRAM block is ~110 KB and Wi-Fi
+    // and BLE need the rest, so stay at VGA (a ~60 KB JPEG buffer), not SVGA (~96 KB).
+    config.fb_location  = CAMERA_FB_IN_DRAM;
+    config.frame_size   = FRAMESIZE_VGA;
     config.jpeg_quality = 10;
     config.fb_count     = 1;
-    LOG.println("No PSRAM — SVGA fallback");
+    LOG.println("No PSRAM — VGA, frame buffer in DRAM");
   }
 
   // Up to three starts: the driver's normal way, then after a short power
