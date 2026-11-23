@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import '../films_data.dart';
 import '../protocol.dart';
+import '../transfer/photo_source.dart';
 import 'camera_link.dart';
 
 /// Simulates the firmware (ble.ino + controls.ino) closely enough to build
@@ -130,9 +131,44 @@ class MockCameraLink extends CameraLink {
     return CmdResult.bad;
   }
 
+  /// Digital photos on the fake SD card: name -> bytes.
+  final photos = <String, Uint8List>{};
+
+  /// Pretend [n] photos were taken while the app was not connected.
+  void addPhotos(int n) {
+    for (var i = 0; i < n; i++) {
+      _addPhoto();
+    }
+    _status = _status.copyWith(frames: _status.frames + n);
+  }
+
+  void _addPhoto() {
+    final n = _status.digitalSeq + 1;
+    _status = _status.copyWith(digitalSeq: n);
+    photos['digital_$n.jpg'] = Uint8List.fromList(List.generate(300 + n, (i) => (i * 7 + n) & 0xFF));
+  }
+
   CmdResult _capture(int frames, int total) {
+    if (_status.digital) _addPhoto();
     _status = _status.copyWith(frames: frames);
     return CmdResult.ok;
+  }
+
+  @override
+  Future<List<PhotoRef>> listPhotos() async {
+    await Future<void>.delayed(latency);
+    if (_state != LinkState.connected) throw 'Not connected';
+    return [for (final e in photos.entries) PhotoRef('', e.key, e.value.length)];
+  }
+
+  @override
+  Future<Uint8List> fetchPhoto(String name, {void Function(int got, int? total)? onProgress}) async {
+    await Future<void>.delayed(latency);
+    if (_state != LinkState.connected) throw 'Not connected';
+    final b = photos[name];
+    if (b == null) throw 'Photo not found on the camera';
+    onProgress?.call(b.length, b.length);
+    return b;
   }
 
   @override

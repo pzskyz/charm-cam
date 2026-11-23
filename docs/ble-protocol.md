@@ -1,8 +1,10 @@
-# Charm-Cam BLE protocol (v1)
+# Charm-Cam BLE protocol (v3)
 
 The camera exposes one GATT service. The phone app uses it to read status,
 change film / mode / flash, edit the film presets, trigger the shutter and ask
-the camera to start its Wi-Fi hotspot (photos are transferred over Wi-Fi, not BLE).
+the camera to start its Wi-Fi hotspot. Photos can be fetched over BLE one by one (see
+[Photo transfer](#photo-transfer-xfer)), which is how the app saves every new shot right away;
+the Wi-Fi hotspot is for bulk transfers (whole rolls).
 
 Implementation: `esp32cam_camera-v1.2/ble.ino` (NimBLE). Enable with `FEATURE_BLE` in `config.h`.
 
@@ -16,6 +18,7 @@ Implementation: `esp32cam_camera-v1.2/ble.ino` (NimBLE). Enable with `FEATURE_BL
 | Films | `7f1d0004-…` | read | `natural,kodak,ilford,...` (film ids in table order) |
 | Presets | `7f1d0005-…` | read, write | 4 × int8 per film, same order as Films |
 | Wi-Fi | `7f1d0006-…` | read | `{"ssid":"…","pass":"…"}` or `{}` |
+| Xfer | `7f1d0007-…` | write, notify | request in, file / list stream out |
 
 (`…` = `-6e3c-4a5b-9a64-0c8a1f3d2e10`.)
 
@@ -52,6 +55,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `mode` | `analog` or `digital` |
 | `flat` | Flat mode on/off |
 | `sz`, `szm` | photo size now / largest this board can hold (`qvga`, `vga`, `svga`, `xga`, `sxga`, `uxga`); a board without PSRAM stops at `svga` |
+| `ds` | number of the newest digital photo (`digital_<ds>.jpg`); changes with every digital shot |
 | `fr`, `tot` | frames taken / roll size (digital: photo count / 0) |
 | `dev` | current analog roll already developed |
 | `flash`, `wifi`, `pair` | flash enabled, hotspot running, pairing window open |
@@ -117,3 +121,30 @@ immediately. A table stored by an older firmware layout is discarded at boot (fa
 - No battery level (the ESP32-CAM board cannot measure it).
 - An unbonded stranger can still open a connection while the window is closed (it
   cannot read or write anything protected and is dropped if it tries to bond).
+
+## Photo transfer (Xfer)
+
+Subscribe to Xfer notifications, then write one request (write with response):
+
+| Request | Answer |
+|---|---|
+| `ls` | the loose photos in `/photos` as text lines `name<TAB>size\n` |
+| `get:<name>` | the photo `name` (`/photos`, else `/roll`) |
+| `stop` | abort the current transfer |
+
+The answer is a stream of notifications `[type u8][seq u16 LE][payload]`:
+
+| type | meaning | payload |
+|---|---|---|
+| 1 HEAD | first packet | `u32` total size (`0xFFFFFFFF` = unknown, for `ls`) |
+| 0 DATA | file bytes, `seq` counts from 0 | up to MTU−6 bytes |
+| 2 END | last packet | `u32` CRC32 (zlib) of all DATA bytes, `u32` byte count |
+| 3 ERR | the request failed | `u8` code: 1 not found, 2 SD not ready |
+
+The camera builds a packet once and re-sends it until the BLE stack accepts it, so
+nothing is dropped; the phone still checks `seq`, the length and the CRC and asks again
+on a mismatch. Only a trusted (bonded) link gets answers. One transfer at a time: a new
+request replaces the running one.
+
+The app uses `ds` to notice a new shot, fetches `digital_<ds>.jpg` and saves it to the
+gallery; on connect it lists the photos and fetches those it has not saved yet.

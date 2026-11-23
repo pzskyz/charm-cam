@@ -16,6 +16,7 @@
 // ============================================================
 
 #if FEATURE_BLE
+#include "esp_rom_crc.h"   // esp_rom_crc32_le (zlib-compatible CRC32 with initial value 0)
 
 #define BLE_SVC_UUID     "7f1d0001-6e3c-4a5b-9a64-0c8a1f3d2e10"
 #define BLE_STATUS_UUID  "7f1d0002-6e3c-4a5b-9a64-0c8a1f3d2e10"   // read, notify: JSON
@@ -24,10 +25,12 @@
 #define BLE_PRESETS_UUID "7f1d0005-6e3c-4a5b-9a64-0c8a1f3d2e10"   // read/write: 4 x int8 per film
 #define BLE_WIFI_UUID    "7f1d0006-6e3c-4a5b-9a64-0c8a1f3d2e10"   // read: JSON {"ssid","pass"}
 
+#define BLE_XFER_UUID    "7f1d0007-6e3c-4a5b-9a64-0c8a1f3d2e10"   // write: request, notify: file / list stream
+
 #define BLE_MSG_MAX 256
 static_assert(FILM_COUNT * 8 <= BLE_MSG_MAX, "preset table must fit one queue message");
 
-enum BleMsgKind : uint8_t { BLE_MSG_CMD = 0, BLE_MSG_PRESETS = 1 };
+enum BleMsgKind : uint8_t { BLE_MSG_CMD = 0, BLE_MSG_PRESETS = 1, BLE_MSG_XFER = 2 };
 struct BleMsg {
   uint8_t kind;
   uint16_t len;
@@ -39,6 +42,7 @@ static NimBLECharacteristic* bleStatusChr = nullptr;
 static NimBLECharacteristic* bleCmdChr    = nullptr;
 static NimBLECharacteristic* blePresetChr = nullptr;
 static NimBLECharacteristic* bleWifiChr   = nullptr;
+static NimBLECharacteristic* bleXferChr   = nullptr;
 static QueueHandle_t         bleQueue     = nullptr;
 
 // Shared with the host task (single-word, written by one side only)
@@ -95,7 +99,7 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
     if (!(bleTrustedMask & bleHandleBit(ci.getConnHandle()))) return;   // untrusted link
     const NimBLEAttValue& v = c->getValue();
     BleMsg m;
-    m.kind = (c == blePresetChr) ? BLE_MSG_PRESETS : BLE_MSG_CMD;
+    m.kind = (c == blePresetChr) ? BLE_MSG_PRESETS : (c == bleXferChr) ? BLE_MSG_XFER : BLE_MSG_CMD;
     size_t n = v.size();
     if (n > BLE_MSG_MAX) n = BLE_MSG_MAX;
     m.len = (uint16_t)n;
@@ -109,8 +113,8 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
 static void bleBuildStatus(String& out) {
   char b[320];
   snprintf(b, sizeof(b),
-    "{\"v\":2,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"res\":\"%s\"}",
+    "{\"v\":3,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"res\":\"%s\"}",
     digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
@@ -123,6 +127,7 @@ static void bleBuildStatus(String& out) {
     NimBLEDevice::getNumBonds(),
     PHOTO_SIZE_ID[photoSizeActive],
     PHOTO_SIZE_ID[photoSizeMax()],
+    digitalSeq,
     bleLastResult.c_str());
   out = b;
 }
@@ -159,6 +164,147 @@ static void blePublishPresets() {
   memcpy(bleLastPresets, filmParams, sizeof(filmParams));
   blePresetsPublished = true;
   blePresetChr->setValue((const uint8_t*)filmParams, sizeof(filmParams));
+}
+
+
+// ---- file / list transfer over BLE (Xfer characteristic) -------
+//
+// The phone writes a request, the camera streams the answer as notifications:
+//   request  "ls"            list the loose photos: lines "name<TAB>size\n"
+//            "get:<name>"    one photo (/photos, else /roll)
+//            "stop"          abort
+//   packet   [type u8][seq u16 LE][payload]   type 0 DATA, 1 HEAD (u32 total, 0xFFFFFFFF = unknown),
+//                                             2 END (u32 crc32 of the payload bytes, u32 total), 3 ERR (u8 code)
+// A packet is built once and re-sent until notify() accepts it, so nothing is lost
+// when the stack is busy; the phone checks the length and the CRC at the end.
+
+enum { XF_DATA = 0, XF_HEAD = 1, XF_END = 2, XF_ERR = 3 };
+
+struct XferState {
+  bool     active = false;
+  bool     isList = false;
+  bool     headSent = false;
+  bool     finished = false;     // all payload sent, END still to go
+  File     file;
+  File     dir;
+  String   listBuf;
+  bool     listDone = false;
+  uint32_t total = 0;
+  uint32_t sent = 0;
+  uint32_t crc = 0;
+  uint16_t seq = 0;
+  unsigned long startMs = 0;
+  uint8_t  pkt[260];
+  size_t   pktLen = 0;           // != 0: a packet is waiting for notify()
+};
+static XferState xf;
+
+static void xferClose() {
+  if (xf.file) xf.file.close();
+  if (xf.dir) xf.dir.close();
+  xf.listBuf = "";
+  xf.active = false;
+  xf.pktLen = 0;
+}
+
+
+static void xferPutU32(uint8_t* p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+
+static void xferError(uint8_t code) {
+  xf.pkt[0] = XF_ERR; xf.pkt[1] = 0; xf.pkt[2] = 0; xf.pkt[3] = code;
+  xf.pktLen = 4;
+  xf.finished = true;            // sent once, then closed
+  xf.headSent = true;
+  xf.active = true;
+}
+
+static void xferStart(const String& req) {
+  xferClose();
+  xf = XferState();
+  xf.startMs = millis();
+  if (!sdCardOK) { xferError(2); return; }
+  if (req == "ls") {
+    xf.dir = SD_MMC.open("/photos");
+    if (!xf.dir) { xferError(1); return; }
+    xf.isList = true;
+    xf.total = 0xFFFFFFFFUL;
+    xf.active = true;
+    return;
+  }
+  if (req.startsWith("get:")) {
+    String name = sanitizePath(req.substring(4));
+    if (name.length() == 0) { xferError(1); return; }
+    xf.file = SD_MMC.open("/photos/" + name, FILE_READ);
+    if (!xf.file) xf.file = SD_MMC.open("/roll/" + name, FILE_READ);
+    if (!xf.file) { xferError(1); return; }
+    xf.total = xf.file.size();
+    xf.active = true;
+    return;
+  }
+  xferError(1);
+}
+
+// Fill the next packet (if none is waiting).
+static void xferBuild(uint16_t pay) {
+  if (xf.pktLen) return;
+  if (!xf.headSent) {
+    xf.pkt[0] = XF_HEAD; xf.pkt[1] = 0; xf.pkt[2] = 0;
+    xferPutU32(xf.pkt + 3, xf.total);
+    xf.pktLen = 7;
+    xf.headSent = true;
+    return;
+  }
+  if (xf.finished) {
+    xf.pkt[0] = XF_END; xf.pkt[1] = xf.seq; xf.pkt[2] = xf.seq >> 8;
+    xferPutU32(xf.pkt + 3, xf.crc);
+    xferPutU32(xf.pkt + 7, xf.sent);
+    xf.pktLen = 11;
+    return;
+  }
+  uint8_t* d = xf.pkt + 3;
+  size_t n = 0;
+  if (xf.isList) {
+    // keep at least one full packet of text ready
+    while (!xf.listDone && xf.listBuf.length() < pay) {
+      File f = xf.dir.openNextFile();
+      if (!f) { xf.listDone = true; break; }
+      if (!f.isDirectory()) xf.listBuf += String(f.name()) + "\t" + String((unsigned long)f.size()) + "\n";
+      f.close();
+    }
+    n = xf.listBuf.length() < pay ? xf.listBuf.length() : pay;
+    memcpy(d, xf.listBuf.c_str(), n);
+    xf.listBuf.remove(0, n);
+    if (n == 0 && xf.listDone) { xf.finished = true; xferBuild(pay); return; }
+  } else {
+    n = xf.file.read(d, pay);
+    if (n == 0) { xf.finished = true; xferBuild(pay); return; }
+  }
+  xf.pkt[0] = XF_DATA; xf.pkt[1] = xf.seq; xf.pkt[2] = xf.seq >> 8;
+  xf.crc = esp_rom_crc32_le(xf.crc, d, n);
+  xf.sent += n;
+  xf.seq++;
+  xf.pktLen = 3 + n;
+}
+
+// Called every loop(): push packets while the stack accepts them (bounded time per call).
+static void bleXferPump() {
+  if (!xf.active) return;
+  if (bleServer->getConnectedCount() == 0 || bleTrustedMask == 0) { xferClose(); return; }
+  uint16_t pay = bleMtu > 23 ? bleMtu - 3 - 3 : 17;
+  if (pay > 244) pay = 244;
+  unsigned long t0 = millis();
+  while (millis() - t0 < 10) {
+    xferBuild(pay);
+    if (!xf.pktLen) break;
+    if (!bleXferChr->notify(xf.pkt, xf.pktLen)) break;      // stack busy: same packet next time
+    uint8_t type = xf.pkt[0];
+    xf.pktLen = 0;
+    if (type == XF_END) {
+      unsigned long ms = millis() - xf.startMs;
+      LOG.printf("BLE xfer: %lu bytes in %lu ms (%lu B/s, mtu %u)\n", (unsigned long)xf.sent, ms, ms ? (unsigned long)xf.sent * 1000UL / ms : 0UL, (unsigned)bleMtu);
+    }
+    if (type == XF_END || type == XF_ERR) { xferClose(); break; }
+  }
 }
 
 // ---- command handling (main loop) -----------------------------
@@ -252,11 +398,13 @@ void bleInit() {
   bleCmdChr    = svc->createCharacteristic(BLE_CMD_UUID, W);
   NimBLECharacteristic* filmsChr = svc->createCharacteristic(BLE_FILMS_UUID, R);
   blePresetChr = svc->createCharacteristic(BLE_PRESETS_UUID, R | W);
+  bleXferChr   = svc->createCharacteristic(BLE_XFER_UUID, W | NIMBLE_PROPERTY::NOTIFY);
   bleWifiChr   = svc->createCharacteristic(BLE_WIFI_UUID, R);
 
   BleWriteCb* writeCb = new BleWriteCb();
   bleCmdChr->setCallbacks(writeCb);
   blePresetChr->setCallbacks(writeCb);
+  bleXferChr->setCallbacks(writeCb);
 
   String ids;
   for (int i = 0; i < FILM_COUNT; i++) { if (i) ids += ","; ids += FILM_DEFAULTS[i].id; }
@@ -296,6 +444,13 @@ void bleLoop() {
   BleMsg m;
   while (xQueueReceive(bleQueue, &m, 0) == pdTRUE) {
     ActionResult r;
+    if (m.kind == BLE_MSG_XFER) {
+      String req;
+      for (uint16_t i = 0; i < m.len; i++) req += (char)m.data[i];
+      req.trim();
+      if (req == "stop") xferClose(); else xferStart(req);
+      continue;
+    }
     if (m.kind == BLE_MSG_PRESETS) {
       r = bleApplyPresets(m.data, m.len);
     } else {
@@ -306,6 +461,8 @@ void bleLoop() {
     }
     bleLastResult = actionResultName(r);
   }
+
+  bleXferPump();
 
   if (bleBondedEvent) {
     bleBondedEvent = false;

@@ -4,6 +4,7 @@ import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
+import '../transfer/sync_controller.dart';
 import '../develop/develop_tab.dart';
 import '../develop/export_history.dart';
 import '../store/catalog.dart';
@@ -30,7 +31,9 @@ class HomeScreen extends StatefulWidget {
     required this.saver,
     this.history,
     this.catalog,
+    this.sync,
   });
+  final SyncController? sync;
   final CatalogRepo? catalog;
   final ExportHistory? history;
   final CameraLink link;
@@ -69,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(index: tab, children: [
             switch (link.state) {
               LinkState.connected => _Connected(
-                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets),
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync),
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
@@ -137,7 +140,8 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync});
+  final SyncController? sync;
   final LookStore looks;
   final PresetStore presets;
   final CameraLink link;
@@ -195,6 +199,7 @@ class _Connected extends StatelessWidget {
         onChanged: (v) => link.command(v ? 'flat:1' : 'flat:0'),
       ),
       if (s.sizeMax.isNotEmpty) _SizePicker(status: s, link: link),
+      if (sync != null) _SyncTile(sync: sync!),
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -228,6 +233,25 @@ class _Connected extends StatelessWidget {
 }
 
 /// Photo size chips, up to the largest the camera can hold (a board without PSRAM stops at 800x600).
+/// Auto-sync switch + what it is doing right now.
+class _SyncTile extends StatelessWidget {
+  const _SyncTile({required this.sync});
+  final SyncController sync;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: sync,
+        builder: (_, _) => SwitchListTile(
+          key: const Key('autosync'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Auto-sync photos'),
+          subtitle: Text(sync.line ?? 'New photos go to the gallery over Bluetooth'),
+          value: sync.enabled,
+          onChanged: sync.setEnabled,
+        ),
+      );
+}
+
 class _SizePicker extends StatelessWidget {
   const _SizePicker({required this.status, required this.link});
   final CamStatus status;

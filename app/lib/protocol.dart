@@ -8,6 +8,7 @@ const commandUuid = '7f1d0003-6e3c-4a5b-9a64-0c8a1f3d2e10';
 const filmsUuid = '7f1d0004-6e3c-4a5b-9a64-0c8a1f3d2e10';
 const presetsUuid = '7f1d0005-6e3c-4a5b-9a64-0c8a1f3d2e10';
 const wifiUuid = '7f1d0006-6e3c-4a5b-9a64-0c8a1f3d2e10';
+const xferUuid = '7f1d0007-6e3c-4a5b-9a64-0c8a1f3d2e10';
 
 const effectNames = [
   'None', 'Negative', 'Grayscale', 'Red', 'Green', 'Blue', 'Sepia'
@@ -35,6 +36,7 @@ class CamStatus {
   final int frames, total;
   final bool developed, flash, flat, wifi, pair;
   final int bonds;
+  final int digitalSeq; // number of the newest digital photo (digital_<n>.jpg); 0 = none / not reported
   final String size, sizeMax; // photo size now / largest this board can hold ('' = camera does not say)
   final CmdResult res;
 
@@ -51,6 +53,7 @@ class CamStatus {
     this.bonds = 0,
     this.size = '',
     this.sizeMax = '',
+    this.digitalSeq = 0,
     this.res = CmdResult.ok,
   });
 
@@ -75,6 +78,7 @@ class CamStatus {
         bonds: j['bonds'] as int? ?? 0,
         size: j['sz'] as String? ?? '',
         sizeMax: j['szm'] as String? ?? '',
+        digitalSeq: j['ds'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -83,7 +87,7 @@ class CamStatus {
   }
 
   String toJson() => jsonEncode({
-        'v': 2,
+        'v': 3,
         'film': film,
         'mode': digital ? 'digital' : 'analog',
         'fr': frames,
@@ -95,6 +99,7 @@ class CamStatus {
         'bonds': bonds,
         if (size.isNotEmpty) 'sz': size,
         if (sizeMax.isNotEmpty) 'szm': sizeMax,
+        if (digitalSeq > 0) 'ds': digitalSeq,
         'res': res.name,
       });
 
@@ -111,6 +116,7 @@ class CamStatus {
     int? bonds,
     String? size,
     String? sizeMax,
+    int? digitalSeq,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -126,6 +132,7 @@ class CamStatus {
         bonds: bonds ?? this.bonds,
         size: size ?? this.size,
         sizeMax: sizeMax ?? this.sizeMax,
+        digitalSeq: digitalSeq ?? this.digitalSeq,
         res: res ?? this.res,
       );
 }

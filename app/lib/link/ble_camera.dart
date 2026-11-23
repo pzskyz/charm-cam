@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter/services.dart';
 import '../protocol.dart';
+import '../transfer/photo_source.dart';
 import 'camera_link.dart';
+import 'xfer.dart';
 
 /// Real transport: talks to the camera over BLE as described in
 /// docs/ble-protocol.md. NOT yet tested against hardware.
@@ -20,6 +22,9 @@ class BleCameraLink extends CameraLink {
   String? _deviceId;
   StreamSubscription<ConnectionStateUpdate>? _conn;
   StreamSubscription<List<int>>? _notify;
+  StreamSubscription<List<int>>? _xferSub;
+  final _xferIn = StreamController<List<int>>.broadcast(sync: true);
+  Future<void> _xferQueue = Future.value();
 
   /// Human-readable reason of the last failed connect (null if none).
   @override
@@ -93,6 +98,7 @@ class BleCameraLink extends CameraLink {
                 Uuid.parse(filmsUuid),
                 Uuid.parse(presetsUuid),
                 Uuid.parse(wifiUuid),
+                Uuid.parse(xferUuid),
               ]
             },
             connectionTimeout: const Duration(seconds: 15))
@@ -110,6 +116,12 @@ class BleCameraLink extends CameraLink {
       if (!ready.isCompleted) ready.completeError(e);
     });
     await ready.future;
+    // Android caches the GATT table per device; after a firmware update that adds
+    // characteristics the old table is served ("characteristic not found"). Drop it.
+    try {
+      await _ble.clearGattCache(_deviceId!);
+      await _ble.discoverAllServices(_deviceId!);
+    } catch (_) {/* not fatal: iOS / older plugin paths */}
     // The firmware only notifies the full JSON when it fits in one packet.
     try {
       await _ble.requestMtu(deviceId: _deviceId!, mtu: 247);
@@ -144,6 +156,8 @@ class BleCameraLink extends CameraLink {
         _refreshStatus(); // {"u":1} hint: read the full JSON
       }
     }, onError: (Object _) {});
+    // One long-lived subscription; every transfer listens to [_xferIn].
+    _xferSub = _ble.subscribeToCharacteristic(_ch(xferUuid)).listen(_xferIn.add, onError: (Object _) {});
   }
 
   Future<void> _refreshStatus() async {
@@ -185,6 +199,8 @@ class BleCameraLink extends CameraLink {
   Future<void> _teardown() async {
     await _notify?.cancel();
     _notify = null;
+    await _xferSub?.cancel();
+    _xferSub = null;
     await _conn?.cancel(); // cancelling the connect stream disconnects
     _conn = null;
   }
@@ -235,4 +251,65 @@ class BleCameraLink extends CameraLink {
     }
     return null;
   }
+
+  // ---- photo transfer (Xfer characteristic) --------------------------
+
+  /// Requests run one at a time; a stalled one (no packet for 6 s) is aborted.
+  Future<Uint8List> _xfer(String request, void Function(int, int?)? onProgress) {
+    final r = _xferQueue.then((_) => _xferRun(request, onProgress));
+    _xferQueue = r.then((_) {}, onError: (_) {});
+    return r;
+  }
+
+  Future<Uint8List> _xferRun(String request, void Function(int, int?)? onProgress) async {
+    if (_state != LinkState.connected) throw 'Not connected to the camera';
+    final asm = XferAssembler(onProgress: onProgress);
+    final done = Completer<Uint8List>();
+    Timer? idle;
+    void arm() {
+      idle?.cancel();
+      idle = Timer(const Duration(seconds: 6), () {
+        if (!done.isCompleted) done.completeError('The camera stopped answering');
+      });
+    }
+
+    final sub = _xferIn.stream.listen((p) {
+      if (done.isCompleted) return;
+      try {
+        asm.add(p);
+        arm();
+        if (asm.done) done.complete(asm.bytes);
+      } catch (e) {
+        done.completeError(e);
+      }
+    });
+    arm();
+    try {
+      await _ble.writeCharacteristicWithResponse(_ch(xferUuid), value: utf8.encode(request));
+      return await done.future;
+    } catch (e) {
+      try {
+        await _ble.writeCharacteristicWithResponse(_ch(xferUuid), value: utf8.encode('stop'));
+      } catch (_) {}
+      rethrow;
+    } finally {
+      idle?.cancel();
+      await sub.cancel();
+    }
+  }
+
+  @override
+  Future<List<PhotoRef>> listPhotos() async {
+    final text = utf8.decode(await _xfer('ls', null));
+    final out = <PhotoRef>[];
+    for (final line in const LineSplitter().convert(text)) {
+      final t = line.split('\t');
+      if (t.length == 2 && t[0].isNotEmpty) out.add(PhotoRef('', t[0], int.tryParse(t[1])));
+    }
+    return out;
+  }
+
+  @override
+  Future<Uint8List> fetchPhoto(String name, {void Function(int got, int? total)? onProgress}) =>
+      _xfer('get:$name', onProgress);
 }

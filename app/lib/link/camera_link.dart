@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../protocol.dart';
+import '../transfer/photo_source.dart';
 
 enum LinkState { disconnected, connecting, connected }
 
@@ -36,4 +37,12 @@ abstract class CameraLink extends ChangeNotifier {
 
   /// Reads the Wi-Fi characteristic (valid after `wifi:1`).
   Future<WifiCreds?> readWifi();
+
+  /// Loose (digital-mode) photos on the camera with their sizes, over BLE.
+  /// Throws if the camera or the link does not support it.
+  Future<List<PhotoRef>> listPhotos() => throw UnsupportedError('No photo transfer over this link');
+
+  /// One photo over BLE, checked (length + CRC). [onProgress] gets bytes so far / total.
+  Future<Uint8List> fetchPhoto(String name, {void Function(int got, int? total)? onProgress}) =>
+      throw UnsupportedError('No photo transfer over this link');
 }
