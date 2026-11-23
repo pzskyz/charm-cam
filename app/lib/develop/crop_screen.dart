@@ -24,12 +24,20 @@ const cropAspects = [
 
 enum _Grip { none, move, tl, tr, bl, br, left, right, top, bottom }
 
-/// Full-screen crop editor. Pops the new normalised crop [Rect] (0..1), or null
-/// when cancelled. [image] is the photo in its final orientation, uncropped.
+/// What the crop editor returns: the normalised crop (0..1) and the straighten
+/// angle as the user sees it (degrees clockwise).
+typedef CropResult = ({Rect crop, double angle});
+
+/// Full-screen crop editor with a straighten slider. Pops a [CropResult], or
+/// null when cancelled. [image] is the photo in its final orientation, uncropped.
+/// [straighten] returns that picture turned by the given visual angle (small, fast).
 class CropScreen extends StatefulWidget {
-  const CropScreen({super.key, required this.image, this.initial = const Rect.fromLTRB(0, 0, 1, 1)});
+  const CropScreen(
+      {super.key, required this.image, this.initial = const Rect.fromLTRB(0, 0, 1, 1), this.straighten, this.angle = 0});
   final ui.Image image;
   final Rect initial;
+  final double angle;
+  final Future<ui.Image> Function(double visualAngle)? straighten;
 
   @override
   State<CropScreen> createState() => _CropScreenState();
@@ -41,7 +49,43 @@ class _CropScreenState extends State<CropScreen> {
   CropAspect aspect = cropAspects.first;
   _Grip grip = _Grip.none;
   Offset pt = Offset.zero; // unclamped position of the dragged corner (normalised)
-  late final double imgAspect = widget.image.width / widget.image.height;
+  late ui.Image image = widget.image;
+  final _made = <ui.Image>[];
+  late double angle = widget.angle;
+  bool _busy = false;
+  double? _pending;
+  double get imgAspect => image.width / image.height;
+
+  Future<void> _turn(double a) async {
+    angle = a;
+    crop = const Rect.fromLTRB(0, 0, 1, 1); // the frame changed
+    setState(() {});
+    final f = widget.straighten;
+    if (f == null) return;
+    _pending = a;
+    if (_busy) return;
+    _busy = true;
+    while (_pending != null && mounted) {
+      final v = _pending!;
+      _pending = null;
+      final im = await f(v);
+      if (!mounted) {
+        im.dispose();
+        break;
+      }
+      _made.add(im);
+      setState(() => image = im);
+    }
+    _busy = false;
+  }
+
+  @override
+  void dispose() {
+    for (final i in _made) {
+      i.dispose();
+    }
+    super.dispose();
+  }
 
   double? get ratio => aspect.original ? imgAspect : aspect.ratio;
 
@@ -67,8 +111,8 @@ class _CropScreenState extends State<CropScreen> {
   }
 
   Rect _imageRect(Size box) {
-    final k = math.min(box.width / widget.image.width, box.height / widget.image.height);
-    final w = widget.image.width * k, h = widget.image.height * k;
+    final k = math.min(box.width / image.width, box.height / image.height);
+    final w = image.width * k, h = image.height * k;
     return Rect.fromLTWH((box.width - w) / 2, (box.height - h) / 2, w, h);
   }
 
@@ -160,13 +204,17 @@ class _CropScreenState extends State<CropScreen> {
           actions: [
             TextButton(
               key: const Key('crop-reset'),
-              onPressed: () => setState(() {
-                crop = const Rect.fromLTRB(0, 0, 1, 1);
+              onPressed: () {
                 aspect = cropAspects.first;
-              }),
+                if (angle != 0) {
+                  _turn(0);
+                } else {
+                  setState(() => crop = const Rect.fromLTRB(0, 0, 1, 1));
+                }
+              },
               child: const Text('Reset'),
             ),
-            TextButton(key: const Key('crop-done'), onPressed: () => Navigator.of(context).pop(crop), child: const Text('Done')),
+            TextButton(key: const Key('crop-done'), onPressed: () => Navigator.of(context).pop((crop: crop, angle: angle)), child: const Text('Done')),
           ],
         ),
         body: Column(children: [
@@ -180,12 +228,32 @@ class _CropScreenState extends State<CropScreen> {
                 onPanUpdate: (d) => _update(d.delta, img),
                 onPanEnd: (_) => grip = _Grip.none,
                 child: Stack(children: [
-                  Positioned.fromRect(rect: img, child: RawImage(image: widget.image, fit: BoxFit.fill)),
+                  Positioned.fromRect(rect: img, child: RawImage(image: image, fit: BoxFit.fill)),
                   Positioned.fill(child: CustomPaint(painter: _CropPainter(_px(img), img))),
                 ]),
               );
             }),
           ),
+          if (widget.straighten != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                const Icon(Icons.straighten, color: Colors.white70, size: 20),
+                Expanded(
+                  child: Slider(
+                    key: const Key('crop-angle'),
+                    min: -45,
+                    max: 45,
+                    divisions: 180,
+                    value: angle.clamp(-45.0, 45.0),
+                    onChanged: _turn,
+                  ),
+                ),
+                SizedBox(
+                    width: 48,
+                    child: Text('${angle.toStringAsFixed(1)}°', key: const Key('crop-angle-label'), style: const TextStyle(color: Colors.white))),
+              ]),
+            ),
           SizedBox(
             height: 56,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [

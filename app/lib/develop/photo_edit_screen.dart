@@ -161,15 +161,23 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   Future<void> _crop() async {
     final base = _base;
     if (base == null) return;
-    final full = geo.cropReset().applyPreview(base);
-    final im = await imageFromRgba(full.rgba, full.width, full.height);
+    final small = downscale(base, 520);
+    // the slider speaks "as seen": mirrored photos turn the other way in their own frame
+    Future<ui.Image> turned(double v) async {
+      final p = geo.straightened(geo.flip ? -v : v).applyPreview(small);
+      return imageFromRgba(p.rgba, p.width, p.height);
+    }
+
+    final shownAngle = geo.flip ? -geo.angle : geo.angle;
+    final im = await turned(shownAngle);
     if (!mounted) {
       im.dispose();
       return;
     }
-    final r = await Navigator.of(context).push<Rect>(MaterialPageRoute(builder: (_) => CropScreen(image: im, initial: geo.cropRect)));
+    final r = await Navigator.of(context).push<CropResult>(MaterialPageRoute(
+        builder: (_) => CropScreen(image: im, initial: geo.cropRect, angle: shownAngle, straighten: turned)));
     im.dispose();
-    if (r != null) await _setGeometry(geo.withCrop(r));
+    if (r != null) await _setGeometry(geo.straightened(geo.flip ? -r.angle : r.angle).withCrop(r.crop));
   }
 
   Future<ui.Image?> _sharp() async {
@@ -348,7 +356,8 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                 _tool('pe-rot-l', Icons.rotate_left, 'Rotate left', () => _setGeometry(geo.rotateCcw())),
                                 _tool('pe-rot-r', Icons.rotate_right, 'Rotate right', () => _setGeometry(geo.rotateCw())),
                                 _tool('pe-flip', Icons.flip, 'Mirror', () => _setGeometry(geo.mirrored())),
-                                _tool('pe-crop', Icons.crop, 'Crop', _crop, on: geo.cropped),
+                                _tool('pe-flip-v', Icons.swap_vert, 'Flip upside down', () => _setGeometry(geo.mirroredV())),
+                                _tool('pe-crop', Icons.crop, 'Crop', _crop, on: geo.cropped || geo.angle != 0),
                                 _tool('pe-zoom', Icons.zoom_in, 'Zoom', _zoom),
                                 if (!geo.isIdentity) _tool('pe-geo-reset', Icons.restart_alt, 'Undo rotate / crop', () => _setGeometry(Geometry.identity)),
                               ]),

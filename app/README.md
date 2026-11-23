@@ -30,7 +30,7 @@ reset is not confirmed (manual Connect works).
 - **Camera**: connect, status card (film / preset origin / Flat), film strip, shutter, mode, flash, camera presets.
 - **Presets**: the whole look library (search, filter chips, sort, preview on a sample or on your own photo).
 - **Develop**: pick any photo from the phone, apply a look, export. Everything exported is listed.
-- **Rotate, mirror, crop, zoom** (icons on the photo): rotate 90° either way, mirror, crop freeform or 1:1 / 4:3 / 3:2 / 16:9 (and portrait versions), pinch or double-tap to zoom in on the developed picture. The export keeps the geometry; the crop follows later rotations.
+- **Rotate, mirror, crop, zoom** (icons on the photo): rotate 90° either way, mirror left-right or upside down, straighten (-45°..45°, in the crop screen; the largest same-shape area is kept so no empty corners), crop freeform or 1:1 / 4:3 / 3:2 / 16:9 (and portrait versions), pinch or double-tap to zoom in on the developed picture. The export keeps the geometry; the crop follows later rotations.
 
 ## Looks and presets
 

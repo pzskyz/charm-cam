@@ -69,6 +69,28 @@ void main() {
     }
   });
 
+  test('upside-down flip swaps top and bottom and undoes itself', () {
+    final o = const Geometry().mirroredV().apply(sample());
+    expect([o.width, o.height], [40, 20]);
+    expect(o.getPixel(1, 18).g, 255); // the green dot moved from top-left to bottom-left
+    expect(o.getPixel(2, 10).r, 255); // left stays red
+    expect(const Geometry().mirroredV().mirroredV(), Geometry.identity);
+  });
+
+  test('straighten keeps the shape and leaves no empty corners', () {
+    final (w, h) = Geometry.straightenedSize(400, 300, 10);
+    expect((w / h - 400 / 300).abs(), lessThan(0.02));
+    expect(w, lessThan(400));
+    expect(Geometry.straightenedSize(400, 300, 0), (400, 300));
+    final src = img.Image(width: 200, height: 150)..clear(img.ColorRgb8(200, 200, 200));
+    final o = const Geometry().straightened(12).apply(src);
+    for (final p in [o.getPixel(0, 0), o.getPixel(o.width - 1, 0), o.getPixel(0, o.height - 1), o.getPixel(o.width - 1, o.height - 1)]) {
+      expect(p.r, greaterThan(150)); // no black fill from the rotation
+    }
+    expect(const Geometry().straightened(0), Geometry.identity);
+    expect(const Geometry().straightened(5).rotateCw().cropReset().angle, 5);
+  });
+
   test('crop size', () {
     final o = const Geometry().withCrop(const Rect.fromLTRB(0.25, 0, 0.75, 0.5)).apply(sample());
     expect([o.width, o.height], [20, 10]);
@@ -103,6 +125,12 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     await t.pump(const Duration(milliseconds: 500));
+    // straighten a little: the shape of the picture stays, only the size shrinks
+    await t.drag(find.byKey(const Key('crop-angle')), const Offset(60, 0));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump();
+    expect(find.text('0.0°'), findsNothing);
     await t.tap(find.byKey(const Key('crop-1:1')));
     await t.pump();
     // drag the area: the square crop moves, shape stays
@@ -119,8 +147,9 @@ void main() {
       await t.pump();
     }
     final out = img.decodeJpg(saver.saved.single)!;
-    // 160x80 rotated = 80x160, square crop = 80x80
-    expect([out.width, out.height], [80, 80]);
+    // 160x80 straightened by a few degrees (a bit smaller), turned, then a square crop
+    expect(out.width, out.height);
+    expect(out.width, inInclusiveRange(60, 79));
   });
 
   testWidgets('zoom viewer opens and double-tap zooms', (t) async {
