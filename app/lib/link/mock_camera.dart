@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:image/image.dart' as img;
 import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/photo_source.dart';
@@ -145,7 +146,8 @@ class MockCameraLink extends CameraLink {
   void _addPhoto() {
     final n = _status.digitalSeq + 1;
     _status = _status.copyWith(digitalSeq: n);
-    photos['digital_$n.jpg'] = Uint8List.fromList(List.generate(300 + n, (i) => (i * 7 + n) & 0xFF));
+    final pic = img.Image(width: 16, height: 12)..clear(img.ColorRgb8((n * 40) & 255, 120, 200));
+    photos['digital_$n.jpg'] = Uint8List.fromList(img.encodeJpg(pic));
   }
 
   CmdResult _capture(int frames, int total) {

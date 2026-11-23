@@ -13,6 +13,7 @@ import 'develop/export_history.dart';
 import 'presets/preset_store.dart';
 import 'store/catalog.dart';
 import 'transfer/download_log.dart';
+import 'transfer/photo_album.dart';
 import 'transfer/sync_controller.dart';
 import 'screens/home.dart';
 import 'transfer/photo_saver.dart';
@@ -34,8 +35,10 @@ Future<void> main() async {
   final downloads = DownloadLog(prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
   final CameraLink link = _useMock ? MockCameraLink() : BleCameraLink();
+  final memory = MemoryAlbum(); // mock mode: what is "saved" shows up in the Gallery tab
+  final PhotoAlbum album = _useMock ? memory : AndroidPhotoAlbum();
   final sync = SyncController(
-      link: link, saver: _useMock ? _NoopSaver() : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs)
+      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs)
     ..start();
   runApp(_useMock
     ? CharmCamApp(
@@ -45,6 +48,7 @@ Future<void> main() async {
         catalog: catalog,
         link: link,
         sync: sync,
+        album: album,
         transferFactory: (l) => TransferController(
             link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf),
       )
@@ -55,6 +59,7 @@ Future<void> main() async {
         catalog: catalog,
         link: link,
         sync: sync,
+        album: album,
         transferFactory: (l) => TransferController(
             link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads),
       ));
@@ -77,7 +82,9 @@ class CharmCamApp extends StatelessWidget {
     this.history,
     this.catalog,
     this.sync,
+    this.album,
   });
+  final PhotoAlbum? album;
   final SyncController? sync;
   final CatalogRepo? catalog;
   final ExportHistory? history;
@@ -92,6 +99,7 @@ class CharmCamApp extends StatelessWidget {
     ExportHistory? history,
     CatalogRepo? catalog,
     SyncController? sync,
+    PhotoAlbum? album,
     PhotoPicker? picker,
     PhotoSaver? saver,
   }) {
@@ -105,6 +113,7 @@ class CharmCamApp extends StatelessWidget {
       history: history,
       catalog: catalog,
       sync: sync,
+      album: album,
       picker: picker ?? AndroidPhotoPicker(),
       saver: saver ?? GallerySaver(),
     );
@@ -123,6 +132,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, picker: picker, saver: saver),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver),
       );
 }

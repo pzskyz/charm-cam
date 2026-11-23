@@ -211,6 +211,7 @@ static void xferClose() {
 static void xferPutU32(uint8_t* p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 
 static void xferError(uint8_t code) {
+  LOG.printf("BLE xfer: error %u\n", code);
   xf.pkt[0] = XF_ERR; xf.pkt[1] = 0; xf.pkt[2] = 0; xf.pkt[3] = code;
   xf.pktLen = 4;
   xf.finished = true;            // sent once, then closed
@@ -222,6 +223,7 @@ static void xferStart(const String& req) {
   xferClose();
   xf = XferState();
   xf.startMs = millis();
+  LOG.printf("BLE xfer request: %s\n", req.c_str());
   if (!sdCardOK) { xferError(2); return; }
   if (req == "ls") {
     xf.dir = SD_MMC.open("/photos");

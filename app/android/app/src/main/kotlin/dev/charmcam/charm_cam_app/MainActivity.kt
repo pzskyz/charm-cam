@@ -8,8 +8,14 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.content.ContentUris
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import android.provider.MediaStore
+import android.util.Size
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -40,10 +46,79 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "image") pickImage(result) else result.notImplemented()
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/album")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "list" -> background(result) { listAlbum() }
+                    "thumb" -> background(result) {
+                        thumb(call.argument<String>("uri") ?: "", call.argument<Int>("px") ?: 256)
+                    }
+                    "copy" -> background(result) { copyToCache(call.argument<String>("uri") ?: "") }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/perm")
             .setMethodCallHandler { call, result ->
                 if (call.method == "ble") requestBlePermissions(result) else result.notImplemented()
             }
+    }
+
+    // ---- Album "Charm-Cam" in the gallery (MediaStore; our own files need no permission) ----
+    private fun background(result: MethodChannel.Result, work: () -> Any?) {
+        Thread {
+            try {
+                val r = work()
+                runOnUiThread { result.success(r) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("album", e.message, null) }
+            }
+        }.start()
+    }
+
+    private fun listAlbum(): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        val proj = arrayOf(
+            MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT
+        )
+        contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, proj,
+            "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?", arrayOf("Charm-Cam"),
+            "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0))
+                out.add(mapOf(
+                    "uri" to uri.toString(), "name" to (c.getString(1) ?: ""), "size" to c.getLong(2),
+                    "added" to c.getLong(3) * 1000L, "w" to c.getInt(4), "h" to c.getInt(5)
+                ))
+            }
+        }
+        return out
+    }
+
+    private fun thumb(uriText: String, px: Int): ByteArray {
+        val uri = Uri.parse(uriText)
+        val bmp: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            contentResolver.loadThumbnail(uri, Size(px, px), null) // honours the EXIF rotation
+        } else {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
+            var sample = 1
+            while (o.outWidth / (sample * 2) >= px) sample *= 2
+            val d = BitmapFactory.Options().apply { inSampleSize = sample }
+            contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, d) }!!
+        }
+        val buf = java.io.ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 82, buf)
+        return buf.toByteArray()
+    }
+
+    private fun copyToCache(uriText: String): String {
+        val uri = Uri.parse(uriText)
+        val out = java.io.File(cacheDir, "album_${uri.lastPathSegment}.jpg")
+        contentResolver.openInputStream(uri)!!.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+        return out.absolutePath
     }
 
     // ---- Photo picker (system document UI, no storage permission needed) ----

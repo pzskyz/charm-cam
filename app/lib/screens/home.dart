@@ -4,7 +4,9 @@ import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
+import '../transfer/photo_album.dart';
 import '../transfer/sync_controller.dart';
+import 'gallery.dart';
 import '../develop/develop_tab.dart';
 import '../develop/export_history.dart';
 import '../store/catalog.dart';
@@ -32,7 +34,9 @@ class HomeScreen extends StatefulWidget {
     this.history,
     this.catalog,
     this.sync,
+    this.album,
   });
+  final PhotoAlbum? album;
   final SyncController? sync;
   final CatalogRepo? catalog;
   final ExportHistory? history;
@@ -79,6 +83,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: link.reconnecting ? 'Reconnecting…' : 'Looking for the camera…')),
               LinkState.disconnected => _Disconnected(link: link),
             },
+            GalleryTab(
+                link: link,
+                album: widget.album ?? MemoryAlbum(),
+                sync: widget.sync,
+                presets: widget.presets,
+                saver: widget.saver,
+                picker: widget.picker,
+                history: widget.history),
             PresetsTab(presets: widget.presets, library: library, picker: widget.picker, saver: widget.saver, history: widget.history, catalog: widget.catalog),
             DevelopTab(presets: widget.presets, picker: widget.picker, saver: widget.saver, history: widget.history),
           ]),
@@ -87,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: const [
               NavigationDestination(key: Key('tab-camera'), icon: Icon(Icons.photo_camera_outlined), selectedIcon: Icon(Icons.photo_camera), label: 'Camera'),
+              NavigationDestination(key: Key('tab-gallery'), icon: Icon(Icons.photo_library_outlined), selectedIcon: Icon(Icons.photo_library), label: 'Gallery'),
               NavigationDestination(key: Key('tab-presets'), icon: Icon(Icons.filter_vintage_outlined), selectedIcon: Icon(Icons.filter_vintage), label: 'Presets'),
               NavigationDestination(key: Key('tab-develop'), icon: Icon(Icons.auto_fix_normal_outlined), selectedIcon: Icon(Icons.auto_fix_high), label: 'Develop'),
             ],

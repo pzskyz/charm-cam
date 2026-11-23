@@ -96,7 +96,7 @@ void main() {
     await link.command('cap');
     await settle();
     expect(saver.names, ['digital_1', 'digital_2']);
-    expect(log.has(const PhotoRef('', 'digital_2.jpg', 302)), isTrue);
+    expect(log.has(PhotoRef('', 'digital_2.jpg', link.photos['digital_2.jpg']!.length)), isTrue);
     expect(sync.line, contains('2 new photos'));
     sync.dispose();
   });

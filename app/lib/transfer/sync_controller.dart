@@ -8,6 +8,8 @@ import 'download_log.dart';
 import 'photo_saver.dart';
 import 'photo_source.dart';
 
+enum PhotoSync { onPhone, active, queued, failed, camera }
+
 /// Saves every new photo to the phone gallery over BLE, right after it was taken
 /// (digital mode). Photos taken while the app was not connected are fetched when it
 /// connects again, as long as they are newer than the point where auto-sync was first
@@ -38,6 +40,41 @@ class SyncController extends ChangeNotifier {
   bool develop = true;
 
   int pending = 0, saved = 0;
+
+  /// The camera's loose photos as of the last list (empty until connected).
+  List<PhotoRef> cameraPhotos = const [];
+
+  /// Camera photos waiting for a turn, the one being fetched, and the ones that failed.
+  final _queued = <String>{};
+  final failed = <String, String>{};
+  String? activeName;
+  final _manual = <PhotoRef>[];
+
+  /// Where a camera photo stands. [onPhone]: already in the log or in the album.
+  PhotoSync stateOf(PhotoRef p, {bool onPhone = false}) {
+    if (onPhone || log.has(p)) return PhotoSync.onPhone;
+    if (activeName == p.name) return PhotoSync.active;
+    if (failed.containsKey(p.name)) return PhotoSync.failed;
+    if (_queued.contains(p.name)) return PhotoSync.queued;
+    return (numberOf(p.name) ?? 0) > _base && enabled ? PhotoSync.queued : PhotoSync.camera;
+  }
+
+  /// Photos older than the point where auto-sync was switched on stay on the camera until asked for.
+  Future<void> syncNow(List<PhotoRef> chosen) async {
+    for (final p in chosen) {
+      failed.remove(p.name);
+      if (!_manual.any((m) => m.name == p.name)) _manual.add(p);
+    }
+    _notify();
+    _kick();
+  }
+
+  /// Lists the camera again (when connected) so the Gallery tab can show what is still there.
+  Future<void> refresh() async {
+    if (link.state != LinkState.connected || link.status.wifi || _running) return;
+    _fullWanted = true;
+    _kick();
+  }
   double? progress; // of the photo being fetched, 0..1
   String? error;
   bool get busy => _running;
@@ -118,14 +155,32 @@ class SyncController extends ChangeNotifier {
   }
 
   Future<void> _run() async {
-    while (_fullWanted || _fast.isNotEmpty) {
-      if (!enabled || link.state != LinkState.connected) {
+    while (_fullWanted || _fast.isNotEmpty || _manual.isNotEmpty) {
+      if (link.state != LinkState.connected) {
         _fast.clear();
+        _manual.clear();
         _fullWanted = false;
         return;
       }
+      if (_manual.isNotEmpty) {
+        final p = _manual.removeAt(0);
+        _queued.add(p.name);
+        pending = _manual.length + 1;
+        _notify();
+        try {
+          await _fetchAndSave(p, null);
+        } catch (e) {
+          failed[p.name] = e.toString();
+          error = e.toString();
+        }
+        _queued.remove(p.name);
+        continue;
+      }
+      if (!enabled) _fast.clear(); // switched off: only the list for the Gallery tab
       if (_fast.isNotEmpty) {
         final (name, film) = _fast.removeAt(0);
+        // show it in the Gallery right away as a tile that is being saved
+        if (!cameraPhotos.any((c) => c.name == name)) cameraPhotos = [...cameraPhotos, PhotoRef('', name)];
         pending = _fast.length + 1;
         _notify();
         try {
@@ -140,11 +195,16 @@ class SyncController extends ChangeNotifier {
       _fullWanted = false;
       try {
         final all = await link.listPhotos();
+        cameraPhotos = all;
+        _notify();
         final todo = [
           for (final p in all)
-            if ((numberOf(p.name) ?? 0) > _base && !log.has(p)) p
+            if (enabled && (numberOf(p.name) ?? 0) > _base && !log.has(p)) p
         ]..sort((a, b) => (numberOf(a.name) ?? 0).compareTo(numberOf(b.name) ?? 0));
         pending = todo.length;
+        _queued
+          ..clear()
+          ..addAll(todo.map((p) => p.name));
         _notify();
         for (final p in todo) {
           if (!enabled || link.state != LinkState.connected) break;
@@ -152,10 +212,13 @@ class SyncController extends ChangeNotifier {
             await _fetchAndSave(p, null);
           } catch (e) {
             error = e.toString();
+            failed[p.name] = e.toString();
             break; // try the rest next time
           }
+          _queued.remove(p.name);
           pending--;
         }
+        _queued.clear();
       } catch (e) {
         error = e.toString();
       }
@@ -163,8 +226,17 @@ class SyncController extends ChangeNotifier {
   }
 
   Future<void> _fetchAndSave(PhotoRef p, String? film) async {
+    activeName = p.name;
     progress = 0;
     _notify();
+    try {
+      await _fetchAndSave0(p, film);
+    } finally {
+      activeName = null;
+    }
+  }
+
+  Future<void> _fetchAndSave0(PhotoRef p, String? film) async {
     final bytes = await link.fetchPhoto(p.name, onProgress: (got, total) {
       progress = total == null || total == 0 ? null : got / total;
       _notify();
@@ -178,6 +250,8 @@ class SyncController extends ChangeNotifier {
     await saver.save(out, base);
     await log.add(PhotoRef('', p.name), bytes.length);
     saved++;
+    if (!cameraPhotos.any((c) => c.name == p.name)) cameraPhotos = [...cameraPhotos, PhotoRef('', p.name, bytes.length)];
+    failed.remove(p.name);
     error = null;
     progress = null;
     _notify();
