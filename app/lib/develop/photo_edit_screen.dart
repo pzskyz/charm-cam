@@ -3,6 +3,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../look/develop.dart';
+import '../look/geometry.dart';
+import 'crop_screen.dart';
+import 'zoom_viewer.dart';
 import '../look/look_match.dart';
 import 'export_history.dart';
 import 'photo_picker.dart';
@@ -48,7 +51,9 @@ class PhotoEditScreen extends StatefulWidget {
 class _PhotoEditScreenState extends State<PhotoEditScreen> {
   static const originalId = '';
   Uint8List? _source; // original file bytes
-  PreviewImage? _preview;
+  PreviewImage? _base; // as decoded (upright, scaled down)
+  PreviewImage? _preview; // _base with the rotation / crop applied
+  Geometry geo = Geometry.identity;
   ui.Image? _shown, _original;
   final _thumbs = <String, ui.Image>{};
   String presetId = originalId;
@@ -85,9 +90,11 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       _source = bytes;
       final p = await loadPreview(bytes, maxSide: 960);
       if (p == null) throw 'Not a readable image';
-      _preview = p;
-      _live.setSource(p);
-      _original = await imageFromRgba(p.rgba, p.width, p.height);
+      _base = p;
+      final v = geo.applyPreview(p);
+      _preview = v;
+      _live.setSource(v);
+      _original = await imageFromRgba(v.rgba, v.width, v.height);
       if (!mounted) return;
       final first = widget.initialPresetId;
       if (first != null && store.byId(first) != null) {
@@ -106,15 +113,82 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   }
 
   Future<void> _makeThumbs(Uint8List bytes) async {
-    final small = await loadPreview(bytes, maxSide: 130);
-    if (small == null) return;
+    final raw = await loadPreview(bytes, maxSide: 130);
+    if (raw == null) return;
+    final g = geo;
+    final small = g.applyPreview(raw);
     final out = await renderThumbs(small, {for (final p in store.all) p.id: p.look});
     final imgs = <String, ui.Image>{originalId: await imageFromRgba(small.rgba, small.width, small.height)};
     for (final e in out.entries) {
       imgs[e.key] = await imageFromRgba(e.value, small.width, small.height);
     }
-    if (!mounted) return;
-    setState(() => _thumbs.addAll(imgs));
+    if (!mounted || g != geo) {
+      for (final i in imgs.values) {
+        i.dispose();
+      }
+      return;
+    }
+    setState(() {
+      for (final i in _thumbs.values) {
+        i.dispose();
+      }
+      _thumbs
+        ..clear()
+        ..addAll(imgs);
+    });
+  }
+
+  /// Rotate / mirror / crop changed: rebuild the working picture and re-render.
+  Future<void> _setGeometry(Geometry g) async {
+    final base = _base;
+    if (base == null || g == geo) return;
+    geo = g;
+    final v = g.applyPreview(base);
+    _preview = v;
+    _live.setSource(v);
+    final o = await imageFromRgba(v.rgba, v.width, v.height);
+    if (!mounted || g != geo) {
+      o.dispose();
+      return;
+    }
+    final old = _original;
+    setState(() => _original = o);
+    old?.dispose();
+    _render();
+    if (_source != null) _makeThumbs(_source!);
+  }
+
+  Future<void> _crop() async {
+    final base = _base;
+    if (base == null) return;
+    final full = geo.cropReset().applyPreview(base);
+    final im = await imageFromRgba(full.rgba, full.width, full.height);
+    if (!mounted) {
+      im.dispose();
+      return;
+    }
+    final r = await Navigator.of(context).push<Rect>(MaterialPageRoute(builder: (_) => CropScreen(image: im, initial: geo.cropRect)));
+    im.dispose();
+    if (r != null) await _setGeometry(geo.withCrop(r));
+  }
+
+  Future<ui.Image?> _sharp() async {
+    final src = _source;
+    if (src == null) return null;
+    final big = await loadPreview(src, maxSide: 2400);
+    if (big == null) return null;
+    final v = geo.applyPreview(big);
+    final px = hasLook ? await renderLook(v, look, strength: strength) : v.rgba;
+    return imageFromRgba(px, v.width, v.height);
+  }
+
+  Future<void> _zoom() async {
+    final cur = _shown ?? _original;
+    if (cur == null) return;
+    // the viewer owns a copy so that the live renderer may dispose its own
+    final copy = cur.clone();
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ZoomViewer(image: copy, sharper: _sharp)));
+    copy.dispose();
   }
 
   void _render() => _live.request(look, strength);
@@ -163,7 +237,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     setState(() => exporting = true);
     String msg;
     try {
-      final out = await developImage(src, look, strength: strength);
+      final out = await developImage(src, look, strength: strength, geometry: geo);
       if (out == null) throw 'Could not process the photo';
       await widget.saver.save(out, 'charm_${DateTime.now().millisecondsSinceEpoch}');
       await widget.history?.add(out, preset: _name(presetId), strength: presetId.isEmpty ? 1.0 : strength, edited: preset != null && preset!.look != look);
@@ -204,6 +278,15 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   }
 
   String _name(String id) => id.isEmpty ? (matchNotes != null ? 'Matched look' : 'Original') : (store.byId(id)?.name ?? id);
+
+  Widget _tool(String key, IconData icon, String tip, VoidCallback onTap, {bool on = false}) => IconButton(
+        key: Key(key),
+        tooltip: tip,
+        icon: Icon(icon, size: 20),
+        color: on ? Theme.of(context).colorScheme.inversePrimary : Colors.white,
+        visualDensity: VisualDensity.compact,
+        onPressed: onTap,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -254,6 +337,21 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                             child: ColoredBox(
                               color: Colors.black,
                               child: RawImage(image: compare ? _original : (_shown ?? _original), fit: BoxFit.contain),
+                            ),
+                          ),
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                _tool('pe-rot-l', Icons.rotate_left, 'Rotate left', () => _setGeometry(geo.rotateCcw())),
+                                _tool('pe-rot-r', Icons.rotate_right, 'Rotate right', () => _setGeometry(geo.rotateCw())),
+                                _tool('pe-flip', Icons.flip, 'Mirror', () => _setGeometry(geo.mirrored())),
+                                _tool('pe-crop', Icons.crop, 'Crop', _crop, on: geo.cropped),
+                                _tool('pe-zoom', Icons.zoom_in, 'Zoom', _zoom),
+                                if (!geo.isIdentity) _tool('pe-geo-reset', Icons.restart_alt, 'Undo rotate / crop', () => _setGeometry(Geometry.identity)),
+                              ]),
                             ),
                           ),
                           Padding(

@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'film_engine.dart';
 import 'film_look.dart';
+import 'geometry.dart';
 
 /// Applies [look] to a camera JPEG (honours the EXIF rotation and bakes it in)
 /// and returns a new JPEG. Returns null when the bytes are not a decodable JPEG.
 Uint8List? developJpegSync(Uint8List jpeg, FilmLook look,
-    {int quality = 92, int seed = 7, int maxSide = 4096, double strength = 1.0}) {
+    {int quality = 92, int seed = 7, int maxSide = 4096, double strength = 1.0, Geometry geometry = Geometry.identity}) {
   final img.Image? decoded;
   try {
     decoded = img.decodeImage(jpeg);
@@ -14,7 +15,7 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook look,
     return null;
   }
   if (decoded == null) return null;
-  var upright = img.bakeOrientation(decoded);
+  var upright = geometry.apply(img.bakeOrientation(decoded));
   if (upright.width > maxSide || upright.height > maxSide) {
     upright = upright.width >= upright.height
         ? img.copyResize(upright, width: maxSide)
@@ -84,9 +85,10 @@ Map<String, Uint8List> _thumbsSync(({Uint8List rgba, int w, int h, Map<String, F
 Future<Map<String, Uint8List>> renderThumbs(PreviewImage small, Map<String, FilmLook> looks) =>
     compute(_thumbsSync, (rgba: small.rgba, w: small.width, h: small.height, looks: looks));
 
-Uint8List? _developSync(({Uint8List bytes, FilmLook look, double strength}) a) =>
-    developJpegSync(a.bytes, a.look, strength: a.strength);
+Uint8List? _developSync(({Uint8List bytes, FilmLook look, double strength, Geometry geometry}) a) =>
+    developJpegSync(a.bytes, a.look, strength: a.strength, geometry: a.geometry);
 
 /// Full-size export of any photo, off the UI thread. Null if it cannot be decoded.
-Future<Uint8List?> developImage(Uint8List bytes, FilmLook look, {double strength = 1.0}) =>
-    compute(_developSync, (bytes: bytes, look: look, strength: strength));
+Future<Uint8List?> developImage(Uint8List bytes, FilmLook look,
+        {double strength = 1.0, Geometry geometry = Geometry.identity}) =>
+    compute(_developSync, (bytes: bytes, look: look, strength: strength, geometry: geometry));
