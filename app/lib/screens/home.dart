@@ -194,6 +194,7 @@ class _Connected extends StatelessWidget {
         value: s.flat,
         onChanged: (v) => link.command(v ? 'flat:1' : 'flat:0'),
       ),
+      if (s.sizeMax.isNotEmpty) _SizePicker(status: s, link: link),
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -206,7 +207,7 @@ class _Connected extends StatelessWidget {
         films: link.films,
         presets: s.flat ? [for (final _ in link.presets) flatSensor] : link.presets,
         selectedId: s.film.isEmpty ? null : s.film,
-        enabled: !s.digital,
+        enabled: true,
         onTap: (id) {
           presets.recordUse(id);
           link.command('film:$id');
@@ -226,6 +227,36 @@ class _Connected extends StatelessWidget {
   }
 }
 
+/// Photo size chips, up to the largest the camera can hold (a board without PSRAM stops at 800x600).
+class _SizePicker extends StatelessWidget {
+  const _SizePicker({required this.status, required this.link});
+  final CamStatus status;
+  final CameraLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final max = photoSizes.indexWhere((p) => p.id == status.sizeMax);
+    final sizes = max < 0 ? const <({String id, int w, int h})>[] : photoSizes.sublist(0, max + 1);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Photo size'),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, children: [
+          for (final p in sizes)
+            ChoiceChip(
+              key: Key('size-${p.id}'),
+              label: Text('${p.w}×${p.h}'),
+              selected: status.size == p.id,
+              onSelected: status.wifi || status.size == p.id ? null : (_) => link.command('size:${p.id}'),
+            ),
+        ]),
+        if (status.wifi) const Padding(padding: EdgeInsets.only(top: 4), child: Text('Not while Wi-Fi is on', style: TextStyle(fontSize: 12))),
+      ]),
+    );
+  }
+}
+
 class _StatusCard extends StatelessWidget {
   const _StatusCard({required this.s, required this.link});
   final CamStatus s;
@@ -233,7 +264,7 @@ class _StatusCard extends StatelessWidget {
 
   /// Which film is loaded and whether its sensor preset is still the factory one.
   ({String name, String preset, String detail}) _film() {
-    final id = s.digital ? 'natural' : s.film;
+    final id = s.digital && s.film.isEmpty ? 'natural' : s.film;
     final info = factoryFilms.where((f) => f.id == id).firstOrNull;
     final i = link.films.indexOf(id);
     if (info == null || i < 0 || i >= link.presets.length) return (name: id, preset: '', detail: '');

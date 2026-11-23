@@ -80,8 +80,9 @@ void main() {
     await c.command('film:nope');
     expect(c.status.res, CmdResult.bad);
     await c.command('mode:digital');
-    await c.command('film:kodak');
-    expect(c.status.res, CmdResult.blocked);
+    await c.command('film:ilford');
+    expect(c.status.res, CmdResult.ok); // digital: just picks the look
+    expect(c.status.film, 'ilford');
   });
 
   test('presets validation and reset', () async {

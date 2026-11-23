@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'develop/export_history.dart';
 import 'presets/preset_store.dart';
 import 'store/catalog.dart';
+import 'transfer/download_log.dart';
 import 'screens/home.dart';
 import 'transfer/photo_saver.dart';
 import 'transfer/photo_source.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
   final presets = PresetStore(looks, prefs);
   final docs = await getApplicationDocumentsDirectory();
   final catalog = CatalogRepo(HttpCatalogSource(), prefs);
+  final downloads = DownloadLog(prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
   runApp(_useMock
     ? CharmCamApp(
@@ -47,7 +49,7 @@ Future<void> main() async {
         catalog: catalog,
         link: BleCameraLink(),
         transferFactory: (l) => TransferController(
-            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf),
+            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads),
       ));
 }
 

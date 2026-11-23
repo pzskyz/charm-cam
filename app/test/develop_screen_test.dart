@@ -59,6 +59,8 @@ void main() {
     expect([out.width, out.height], [64, 48]);
     final p = out.getPixel(10, 10);
     expect(p.b, greaterThan(p.r - 40)); // cyanotype shifts toward blue, softened by intensity
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 2));
   });
 
   testWidgets('match the vibe of a reference photo, then save it as a preset', (t) async {

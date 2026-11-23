@@ -11,7 +11,7 @@ class MockCameraLink extends CameraLink {
 
   final Duration latency;
   LinkState _state = LinkState.disconnected;
-  CamStatus _status = const CamStatus(bonds: 1);
+  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga');
   late List<FilmParams> _presets = [for (final f in factoryFilms) f.factory];
   Timer? _wifiTimer;
   bool _wifiPassIssued = false;
@@ -78,7 +78,12 @@ class MockCameraLink extends CameraLink {
         id = films[(i + 1) % films.length];
       }
       if (!films.contains(id)) return CmdResult.bad;
-      if (s.digital || s.rollInProgress) return CmdResult.blocked;
+      // digital: just the sensor look for the next photos (no roll); analog: a fresh roll
+      if (s.digital) {
+        _status = s.copyWith(film: id);
+        return CmdResult.ok;
+      }
+      if (s.rollInProgress) return CmdResult.blocked;
       _status = s.copyWith(film: id, frames: 0, developed: false);
       return CmdResult.ok;
     }
@@ -94,6 +99,13 @@ class MockCameraLink extends CameraLink {
       case 'flat:1':
       case 'flat:0':
         _status = s.copyWith(flat: cmd == 'flat:1');
+        return CmdResult.ok;
+      case final c when c.startsWith('size:'):
+        final id = c.substring(5);
+        final want = photoSizes.indexWhere((p) => p.id == id);
+        final max = photoSizes.indexWhere((p) => p.id == s.sizeMax);
+        if (want < 0 || want > max) return CmdResult.bad;
+        _status = s.copyWith(size: id);
         return CmdResult.ok;
       case 'wifi:1':
         _wifiPassIssued = true;

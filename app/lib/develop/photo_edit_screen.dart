@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
@@ -5,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../look/develop.dart';
 import '../look/geometry.dart';
 import 'crop_screen.dart';
-import 'zoom_viewer.dart';
 import '../look/look_match.dart';
 import 'export_history.dart';
 import 'photo_picker.dart';
@@ -63,6 +63,20 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   List<String>? matchNotes; // set while the look comes from a reference photo
   bool matching = false;
   bool get hasLook => presetId.isNotEmpty || matchNotes != null;
+  // Zoom on the picture itself: pinch, drag to pan, double-tap to toggle.
+  double zoom = 1.0;
+  Offset pan = Offset.zero;
+  static const _maxZoom = 8.0;
+  ui.Image? _sharpImg; // a larger render shown while zoomed in
+  PreviewImage? _big; // the 2400 px source for it, geometry applied
+  Timer? _sharpTimer;
+  int _sharpGen = 0;
+  Offset _tapAt = Offset.zero;
+  Size _box = const Size(360, 300);
+  int _mode = 0,
+      _gCount = 1; // 1 = drag changes intensity, 2 = pinch / pan the picture
+  double _gZoom0 = 1, _gScale0 = 1;
+  Offset _gPan0 = Offset.zero, _gFocal0 = Offset.zero;
   bool compare = false, dragging = false, exporting = false, loadFailed = false;
   late final LiveRender _live = LiveRender((img) {
     if (!mounted) {
@@ -117,8 +131,12 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     if (raw == null) return;
     final g = geo;
     final small = g.applyPreview(raw);
-    final out = await renderThumbs(small, {for (final p in store.all) p.id: p.look});
-    final imgs = <String, ui.Image>{originalId: await imageFromRgba(small.rgba, small.width, small.height)};
+    final out = await renderThumbs(small, {
+      for (final p in store.all) p.id: p.look,
+    });
+    final imgs = <String, ui.Image>{
+      originalId: await imageFromRgba(small.rgba, small.width, small.height),
+    };
     for (final e in out.entries) {
       imgs[e.key] = await imageFromRgba(e.value, small.width, small.height);
     }
@@ -143,6 +161,9 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     final base = _base;
     if (base == null || g == geo) return;
     geo = g;
+    _big = null;
+    zoom = 1;
+    pan = Offset.zero;
     final v = g.applyPreview(base);
     _preview = v;
     _live.setSource(v);
@@ -174,32 +195,113 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       im.dispose();
       return;
     }
-    final r = await Navigator.of(context).push<CropResult>(MaterialPageRoute(
-        builder: (_) => CropScreen(image: im, initial: geo.cropRect, angle: shownAngle, straighten: turned)));
+    final r = await Navigator.of(context).push<CropResult>(
+      MaterialPageRoute(
+        builder: (_) => CropScreen(
+          image: im,
+          initial: geo.cropRect,
+          angle: shownAngle,
+          straighten: turned,
+        ),
+      ),
+    );
     im.dispose();
-    if (r != null) await _setGeometry(geo.straightened(geo.flip ? -r.angle : r.angle).withCrop(r.crop));
+    if (r != null) {
+      await _setGeometry(
+        geo.straightened(geo.flip ? -r.angle : r.angle).withCrop(r.crop),
+      );
+    }
   }
 
-  Future<ui.Image?> _sharp() async {
-    final src = _source;
-    if (src == null) return null;
-    final big = await loadPreview(src, maxSide: 2400);
-    if (big == null) return null;
-    final v = geo.applyPreview(big);
-    final px = hasLook ? await renderLook(v, look, strength: strength) : v.rgba;
-    return imageFromRgba(px, v.width, v.height);
+  void _render() {
+    _live.request(look, strength);
+    _scheduleSharp();
   }
 
-  Future<void> _zoom() async {
-    final cur = _shown ?? _original;
-    if (cur == null) return;
-    // the viewer owns a copy so that the live renderer may dispose its own
-    final copy = cur.clone();
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ZoomViewer(image: copy, sharper: _sharp)));
-    copy.dispose();
+  /// While zoomed in, a 2400 px render replaces the 960 px preview once the
+  /// controls have been quiet for a moment, so details stay crisp.
+  void _scheduleSharp() {
+    _sharpGen++;
+    _sharpTimer?.cancel();
+    final stale = _sharpImg;
+    if (stale != null) {
+      // a look change makes it out of date; free it after the frame that stops using it
+      setState(() => _sharpImg = null);
+      WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
+    }
+    if (zoom > 1.05) _requestSharp();
   }
 
-  void _render() => _live.request(look, strength);
+  Future<PreviewImage?> _bigFor(Uint8List src, Geometry g) async {
+    final b = await loadPreview(src, maxSide: 2400);
+    return b == null ? null : g.applyPreview(b);
+  }
+
+  void _gestureStart(int count, Offset focal, double scale) {
+    _gCount = count;
+    _gZoom0 = zoom;
+    _gPan0 = pan;
+    _gFocal0 = focal;
+    _gScale0 = scale;
+    final was = _mode;
+    _mode = (count >= 2 || zoom > 1.01) ? 2 : 1;
+    if (_mode == 1 && was != 1) setState(() => dragging = true);
+    if (_mode == 2 && dragging) setState(() => dragging = false);
+  }
+
+  void _gestureUpdate(ScaleUpdateDetails d, Size box) {
+    if (d.pointerCount != _gCount) {
+      _gestureStart(d.pointerCount, d.localFocalPoint, d.scale);
+    }
+    if (_mode == 1) {
+      if (!hasLook) return;
+      strength = (strength + d.focalPointDelta.dx / (box.width * 0.8)).clamp(
+        0.0,
+        1.0,
+      );
+      setState(() {});
+      _render();
+      return;
+    }
+    // keep the point that was under the fingers at the start under them now
+    final c = Offset(box.width / 2, box.height / 2);
+    final z = (_gZoom0 * d.scale / _gScale0).clamp(1.0, _maxZoom);
+    final u = (_gFocal0 - c - _gPan0) / _gZoom0;
+    _setZoom(z, d.localFocalPoint - c - u * z, box);
+  }
+
+  /// Zoom changes keep the current sharp render (only a look change drops it).
+  void _setZoom(double z, Offset p, Size box) {
+    zoom = z.clamp(1.0, _maxZoom);
+    final lim = Offset(box.width * (zoom - 1) / 2, box.height * (zoom - 1) / 2);
+    pan = Offset(p.dx.clamp(-lim.dx, lim.dx), p.dy.clamp(-lim.dy, lim.dy));
+    if (zoom <= 1.0) pan = Offset.zero;
+    setState(() {});
+    if (zoom > 1.05 && _sharpImg == null && _sharpTimer?.isActive != true) {
+      _requestSharp();
+    }
+  }
+
+  void _requestSharp() {
+    final gen = ++_sharpGen;
+    _sharpTimer?.cancel();
+    _sharpTimer = Timer(const Duration(milliseconds: 350), () async {
+      final src = _source;
+      if (src == null || !mounted) return;
+      _big ??= await _bigFor(src, geo);
+      final big = _big;
+      if (big == null || !mounted || gen != _sharpGen) return;
+      final px = hasLook
+          ? await renderLook(big, look, strength: strength)
+          : big.rgba;
+      final im = await imageFromRgba(px, big.width, big.height);
+      if (!mounted || gen != _sharpGen) {
+        im.dispose();
+        return;
+      }
+      setState(() => _sharpImg = im);
+    });
+  }
 
   Future<void> _chooseRef() async {
     final path = await widget.picker?.pick();
@@ -212,7 +314,10 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     setState(() => matching = true);
     String? err;
     try {
-      final ref = await loadPreview(await File(refPath).readAsBytes(), maxSide: 800);
+      final ref = await loadPreview(
+        await File(refPath).readAsBytes(),
+        maxSide: 800,
+      );
       if (ref == null) throw 'Not a readable image';
       final m = await matchLookAsync(ref, src);
       if (!mounted) return;
@@ -226,7 +331,9 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     }
     if (!mounted) return;
     setState(() => matching = false);
-    if (err != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
   }
 
   void _pick(String id) {
@@ -245,11 +352,26 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     setState(() => exporting = true);
     String msg;
     try {
-      final out = await developImage(src, look, strength: strength, geometry: geo);
+      final out = await developImage(
+        src,
+        look,
+        strength: strength,
+        geometry: geo,
+      );
       if (out == null) throw 'Could not process the photo';
-      await widget.saver.save(out, 'charm_${DateTime.now().millisecondsSinceEpoch}');
-      await widget.history?.add(out, preset: _name(presetId), strength: presetId.isEmpty ? 1.0 : strength, edited: preset != null && preset!.look != look);
-      if (presetId.isNotEmpty) await store.recordUse(presetId, strength: strength);
+      await widget.saver.save(
+        out,
+        'charm_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      await widget.history?.add(
+        out,
+        preset: _name(presetId),
+        strength: presetId.isEmpty ? 1.0 : strength,
+        edited: preset != null && preset!.look != look,
+      );
+      if (presetId.isNotEmpty) {
+        await store.recordUse(presetId, strength: strength);
+      }
       msg = 'Saved to the gallery (album "Charm-Cam")';
     } catch (e) {
       msg = 'Export failed: $e';
@@ -261,9 +383,19 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
 
   Future<void> _saveAsNew() async {
     final base = preset;
-    final n = await askName(context, title: 'Save as new preset', initial: base == null ? (matchNotes != null ? 'Matched look' : 'My preset') : '${base.name} (edited)');
+    final n = await askName(
+      context,
+      title: 'Save as new preset',
+      initial: base == null
+          ? (matchNotes != null ? 'Matched look' : 'My preset')
+          : '${base.name} (edited)',
+    );
     if (n == null || !mounted) return;
-    final p = await store.create(name: n, look: look, tags: base?.tags ?? const {});
+    final p = await store.create(
+      name: n,
+      look: look,
+      tags: base?.tags ?? const {},
+    );
     if (!mounted) return;
     await store.setStrength(p.id, strength);
     if (!mounted) return;
@@ -271,11 +403,15 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       presetId = p.id;
       matchNotes = null;
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved "${p.name}" to My presets')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Saved "${p.name}" to My presets')));
   }
 
   @override
   void dispose() {
+    _sharpTimer?.cancel();
+    _sharpImg?.dispose();
     _live.dispose();
     _shown?.dispose();
     _original?.dispose();
@@ -285,16 +421,24 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     super.dispose();
   }
 
-  String _name(String id) => id.isEmpty ? (matchNotes != null ? 'Matched look' : 'Original') : (store.byId(id)?.name ?? id);
+  String _name(String id) => id.isEmpty
+      ? (matchNotes != null ? 'Matched look' : 'Original')
+      : (store.byId(id)?.name ?? id);
 
-  Widget _tool(String key, IconData icon, String tip, VoidCallback onTap, {bool on = false}) => IconButton(
-        key: Key(key),
-        tooltip: tip,
-        icon: Icon(icon, size: 20),
-        color: on ? Theme.of(context).colorScheme.inversePrimary : Colors.white,
-        visualDensity: VisualDensity.compact,
-        onPressed: onTap,
-      );
+  Widget _tool(
+    String key,
+    IconData icon,
+    String tip,
+    VoidCallback onTap, {
+    bool on = false,
+  }) => IconButton(
+    key: Key(key),
+    tooltip: tip,
+    icon: Icon(icon, size: 20),
+    color: on ? Theme.of(context).colorScheme.inversePrimary : Colors.white,
+    visualDensity: VisualDensity.compact,
+    onPressed: onTap,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -314,95 +458,234 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
         ],
       ),
       body: loadFailed
-          ? const Center(child: Text('This file could not be opened as a photo.'))
+          ? const Center(
+              child: Text('This file could not be opened as a photo.'),
+            )
           : _preview == null
-              ? const Center(child: ApertureLoader(label: 'Opening photo…'))
-              : Stack(children: [
-                  Column(children: [
+          ? const Center(child: ApertureLoader(label: 'Opening photo…'))
+          : Stack(
+              children: [
+                Column(
+                  children: [
                     SizedBox(
                       height: h * 0.36,
                       width: double.infinity,
-                      child: GestureDetector(
-                        key: const Key('pe-image'),
-                        behavior: HitTestBehavior.opaque,
-                        onLongPressStart: (_) => setState(() => compare = true),
-                        onLongPressEnd: (_) => setState(() => compare = false),
-                        onLongPressCancel: () => setState(() => compare = false),
-                        onHorizontalDragStart: (_) => setState(() => dragging = true),
-                        onHorizontalDragUpdate: (d) {
-                          if (!hasLook) return;
-                          final w = context.size?.width ?? 360;
-                          strength = (strength + d.delta.dx / (w * 0.8)).clamp(0.0, 1.0);
-                          setState(() {});
-                          _render();
-                        },
-                        onHorizontalDragEnd: (_) {
-                          setState(() => dragging = false);
-                          if (presetId.isNotEmpty) store.setStrength(presetId, strength);
-                        },
-                        child: Stack(alignment: Alignment.bottomCenter, children: [
-                          Positioned.fill(
-                            child: ColoredBox(
-                              color: Colors.black,
-                              child: RawImage(image: compare ? _original : (_shown ?? _original), fit: BoxFit.contain),
-                            ),
-                          ),
-                          Positioned(
-                            top: 4,
-                            right: 4,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                _tool('pe-rot-l', Icons.rotate_left, 'Rotate left', () => _setGeometry(geo.rotateCcw())),
-                                _tool('pe-rot-r', Icons.rotate_right, 'Rotate right', () => _setGeometry(geo.rotateCw())),
-                                _tool('pe-flip', Icons.flip, 'Mirror', () => _setGeometry(geo.mirrored())),
-                                _tool('pe-flip-v', Icons.swap_vert, 'Flip upside down', () => _setGeometry(geo.mirroredV())),
-                                _tool('pe-crop', Icons.crop, 'Crop', _crop, on: geo.cropped || geo.angle != 0),
-                                _tool('pe-zoom', Icons.zoom_in, 'Zoom', _zoom),
-                                if (!geo.isIdentity) _tool('pe-geo-reset', Icons.restart_alt, 'Undo rotate / crop', () => _setGeometry(Geometry.identity)),
-                              ]),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                                child: Text(
-                                    compare
-                                        ? 'Original'
-                                        : dragging || hasLook
-                                            ? '${_name(presetId)}${edited ? ' (edited)' : ''} · ${(strength * 100).round()}%'
-                                            : 'Original · pick a preset below',
-                                    style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          _box = box.biggest;
+                          return Stack(
+                            children: [
+                              Positioned.fill(
+                                child: GestureDetector(
+                                  key: const Key('pe-image'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onLongPressStart: (_) =>
+                                      setState(() => compare = true),
+                                  onLongPressEnd: (_) =>
+                                      setState(() => compare = false),
+                                  onLongPressCancel: () =>
+                                      setState(() => compare = false),
+                                  onDoubleTapDown: (d) =>
+                                      _tapAt = d.localPosition,
+                                  onDoubleTap: () {
+                                    final size = box.biggest;
+                                    if (zoom > 1.05) {
+                                      _setZoom(1, Offset.zero, size);
+                                    } else {
+                                      // zoom in 3x around the tapped point
+                                      final c = Offset(
+                                        size.width / 2,
+                                        size.height / 2,
+                                      );
+                                      _setZoom(3, (c - _tapAt) * 2, size);
+                                    }
+                                  },
+                                  onScaleStart: (d) => _gestureStart(
+                                    d.pointerCount,
+                                    d.localFocalPoint,
+                                    1.0,
+                                  ),
+                                  onScaleUpdate: (d) =>
+                                      _gestureUpdate(d, box.biggest),
+                                  onScaleEnd: (_) {
+                                    if (_mode == 1) {
+                                      setState(() => dragging = false);
+                                      if (presetId.isNotEmpty) {
+                                        store.setStrength(presetId, strength);
+                                      }
+                                    }
+                                    _mode = 0;
+                                  },
+                                  child: Stack(
+                                    alignment: Alignment.bottomCenter,
+                                    children: [
+                                      Positioned.fill(
+                                        child: ColoredBox(
+                                          color: Colors.black,
+                                          child: ClipRect(
+                                            child: Transform(
+                                              alignment: Alignment.center,
+                                              transform: Matrix4.identity()
+                                                ..translateByDouble(
+                                                  pan.dx,
+                                                  pan.dy,
+                                                  0,
+                                                  1,
+                                                )
+                                                ..scaleByDouble(
+                                                  zoom,
+                                                  zoom,
+                                                  1,
+                                                  1,
+                                                ),
+                                              child: RawImage(
+                                                key: const Key('pe-picture'),
+                                                image: compare
+                                                    ? _original
+                                                    : (zoom > 1.05 &&
+                                                              _sharpImg != null
+                                                          ? _sharpImg
+                                                          : (_shown ??
+                                                                _original)),
+                                                fit: BoxFit.contain,
+                                                filterQuality:
+                                                    FilterQuality.medium,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Colors.black54,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 3,
+                                            ),
+                                            child: Text(
+                                              compare
+                                                  ? 'Original'
+                                                  : dragging || hasLook
+                                                  ? '${_name(presetId)}${edited ? ' (edited)' : ''} · ${(strength * 100).round()}%'
+                                                  : 'Original · pick a preset below',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ]),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _tool(
+                                        'pe-rot-l',
+                                        Icons.rotate_left,
+                                        'Rotate left',
+                                        () => _setGeometry(geo.rotateCcw()),
+                                      ),
+                                      _tool(
+                                        'pe-rot-r',
+                                        Icons.rotate_right,
+                                        'Rotate right',
+                                        () => _setGeometry(geo.rotateCw()),
+                                      ),
+                                      _tool(
+                                        'pe-flip',
+                                        Icons.flip,
+                                        'Mirror',
+                                        () => _setGeometry(geo.mirrored()),
+                                      ),
+                                      _tool(
+                                        'pe-flip-v',
+                                        Icons.swap_vert,
+                                        'Flip upside down',
+                                        () => _setGeometry(geo.mirroredV()),
+                                      ),
+                                      _tool(
+                                        'pe-crop',
+                                        Icons.crop,
+                                        'Crop',
+                                        _crop,
+                                        on: geo.cropped || geo.angle != 0,
+                                      ),
+                                      if (zoom > 1.01)
+                                        _tool(
+                                          'pe-zoom-reset',
+                                          Icons.zoom_out_map,
+                                          'Fit to screen',
+                                          () => _setZoom(1, Offset.zero, _box),
+                                        ),
+                                      if (!geo.isIdentity)
+                                        _tool(
+                                          'pe-geo-reset',
+                                          Icons.restart_alt,
+                                          'Undo rotate / crop',
+                                          () => _setGeometry(Geometry.identity),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                     SizedBox(
                       height: 40,
-                      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
-                        for (final f in [null, ...presetFilters])
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-                            child: FilterChip(
-                              key: Key('pe-filter-${f ?? 'All'}'),
-                              label: Text(f ?? 'All', style: const TextStyle(fontSize: 11)),
-                              visualDensity: VisualDensity.compact,
-                              selected: filter == f,
-                              onSelected: (_) => setState(() => filter = f),
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        children: [
+                          for (final f in [null, ...presetFilters])
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 3,
+                                vertical: 4,
+                              ),
+                              child: FilterChip(
+                                key: Key('pe-filter-${f ?? 'All'}'),
+                                label: Text(
+                                  f ?? 'All',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                selected: filter == f,
+                                onSelected: (_) => setState(() => filter = f),
+                              ),
                             ),
-                          ),
-                      ]),
+                        ],
+                      ),
                     ),
                     SizedBox(
                       height: 98,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         children: [
                           for (final id in ids)
                             Padding(
@@ -416,22 +699,43 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                        color: id == presetId ? Theme.of(context).colorScheme.primary : Colors.transparent, width: 2),
-                                  ),
-                                  child: Column(children: [
-                                    ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                                      child: SizedBox(
-                                        height: 60,
-                                        width: 80,
-                                        child: _thumbs[id] == null
-                                            ? const ColoredBox(color: Colors.black12)
-                                            : RawImage(image: _thumbs[id], fit: BoxFit.cover),
-                                      ),
+                                      color: id == presetId
+                                          ? Theme.of(
+                                              context,
+                                            ).colorScheme.primary
+                                          : Colors.transparent,
+                                      width: 2,
                                     ),
-                                    const SizedBox(height: 3),
-                                    Text(_name(id), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                                  ]),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(6),
+                                            ),
+                                        child: SizedBox(
+                                          height: 60,
+                                          width: 80,
+                                          child: _thumbs[id] == null
+                                              ? const ColoredBox(
+                                                  color: Colors.black12,
+                                                )
+                                              : RawImage(
+                                                  image: _thumbs[id],
+                                                  fit: BoxFit.cover,
+                                                ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        _name(id),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -439,79 +743,117 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                       ),
                     ),
                     Expanded(
-                      child: ListView(children: [
-                        if (widget.picker != null)
+                      child: ListView(
+                        children: [
+                          if (widget.picker != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                              child: OutlinedButton.icon(
+                                key: const Key('match-ref'),
+                                icon: const Icon(Icons.auto_fix_high),
+                                label: const Text('Match another photo'),
+                                onPressed: matching ? null : _chooseRef,
+                              ),
+                            ),
+                          if (matchNotes != null)
+                            Card(
+                              key: const Key('match-notes'),
+                              margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Suggested settings',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    if (matchNotes!.isEmpty)
+                                      const Text('Nothing to change.'),
+                                    for (final n in matchNotes!)
+                                      Text(
+                                        '• $n',
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
+                                    const SizedBox(height: 6),
+                                    const Text(
+                                      'Fine-tune below, then save as a preset.',
+                                      style: TextStyle(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (hasLook)
+                            ListTile(
+                              dense: true,
+                              title: Text(
+                                'Intensity ${(strength * 100).round()}%',
+                                key: const Key('pe-strength-label'),
+                              ),
+                              subtitle: Slider(
+                                key: const Key('pe-strength'),
+                                value: strength,
+                                divisions: 20,
+                                label: '${(strength * 100).round()}%',
+                                onChanged: (v) {
+                                  strength = v;
+                                  setState(() {});
+                                  _render();
+                                },
+                                onChangeEnd: (v) {
+                                  if (presetId.isNotEmpty) {
+                                    store.setStrength(presetId, v);
+                                  }
+                                },
+                              ),
+                            ),
+                          DevelopEditor(
+                            look: look,
+                            onChanged: (l) {
+                              look = l;
+                              setState(() {});
+                              _render();
+                            },
+                          ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                            padding: const EdgeInsets.all(12),
                             child: OutlinedButton.icon(
-                              key: const Key('match-ref'),
-                              icon: const Icon(Icons.auto_fix_high),
-                              label: const Text('Match another photo'),
-                              onPressed: matching ? null : _chooseRef,
+                              key: const Key('save-new-preset'),
+                              icon: const Icon(Icons.bookmark_add_outlined),
+                              label: const Text('Save as new preset'),
+                              onPressed: _saveAsNew,
                             ),
                           ),
-                        if (matchNotes != null)
-                          Card(
-                            key: const Key('match-notes'),
-                            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                const Text('Suggested settings', style: TextStyle(fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 4),
-                                if (matchNotes!.isEmpty) const Text('Nothing to change.'),
-                                for (final n in matchNotes!) Text('• $n', style: const TextStyle(fontSize: 13)),
-                                const SizedBox(height: 6),
-                                const Text('Fine-tune below, then save as a preset.', style: TextStyle(fontSize: 11)),
-                              ]),
-                            ),
-                          ),
-                        if (hasLook)
-                          ListTile(
-                            dense: true,
-                            title: Text('Intensity ${(strength * 100).round()}%', key: const Key('pe-strength-label')),
-                            subtitle: Slider(
-                              key: const Key('pe-strength'),
-                              value: strength,
-                              divisions: 20,
-                              label: '${(strength * 100).round()}%',
-                              onChanged: (v) {
-                                strength = v;
-                                setState(() {});
-                                _render();
-                              },
-                              onChangeEnd: (v) {
-                                if (presetId.isNotEmpty) store.setStrength(presetId, v);
-                              },
-                            ),
-                          ),
-                        DevelopEditor(look: look, onChanged: (l) {
-                          look = l;
-                          setState(() {});
-                          _render();
-                        }),
-                        Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: OutlinedButton.icon(
-                            key: const Key('save-new-preset'),
-                            icon: const Icon(Icons.bookmark_add_outlined),
-                            label: const Text('Save as new preset'),
-                            onPressed: _saveAsNew,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                      ]),
+                          const SizedBox(height: 24),
+                        ],
+                      ),
                     ),
-                  ]),
-                  if (matching)
-                    const Positioned.fill(
-                      child: ColoredBox(color: Color(0xB3000000), child: Center(child: ApertureLoader(label: 'Reading the vibe…'))),
+                  ],
+                ),
+                if (matching)
+                  const Positioned.fill(
+                    child: ColoredBox(
+                      color: Color(0xB3000000),
+                      child: Center(
+                        child: ApertureLoader(label: 'Reading the vibe…'),
+                      ),
                     ),
-                  if (exporting)
-                    const Positioned.fill(
-                      child: ColoredBox(color: Color(0xB3000000), child: Center(child: ApertureLoader(label: 'Developing…'))),
+                  ),
+                if (exporting)
+                  const Positioned.fill(
+                    child: ColoredBox(
+                      color: Color(0xB3000000),
+                      child: Center(
+                        child: ApertureLoader(label: 'Developing…'),
+                      ),
                     ),
-                ]),
+                  ),
+              ],
+            ),
     );
   }
 }

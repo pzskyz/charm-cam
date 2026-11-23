@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../ui/brand.dart';
 import '../transfer/photo_source.dart';
@@ -13,7 +14,8 @@ class TransferScreen extends StatefulWidget {
 
 class _TransferScreenState extends State<TransferScreen> {
   TransferController get c => widget.controller;
-  final selected = <String>{};
+  final selected = <PhotoRef>{};
+  final lists = <String, List<PhotoRef>>{};
 
   @override
   void initState() {
@@ -41,7 +43,7 @@ class _TransferScreenState extends State<TransferScreen> {
     switch (c.phase) {
       case TransferPhase.idle:
       case TransferPhase.joining:
-        return const Center(child: ApertureLoader(label: 'Starting the camera hotspot and joining it…'));
+        return Center(child: ApertureLoader(label: c.step.isEmpty ? 'Starting the camera hotspot and joining it…' : c.step));
       case TransferPhase.failed:
         return Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -80,6 +82,52 @@ class _TransferScreenState extends State<TransferScreen> {
     }
   }
 
+  /// Loads a roll's photo list (once) and returns it.
+  Future<List<PhotoRef>> _load(RollInfo r) async {
+    try {
+      final l = await c.photosOf(r);
+      if (mounted) setState(() => lists[r.dir] = l);
+      return l;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool _saved(PhotoRef p) => c.downloaded?.has(p) ?? false;
+
+  /// The roll's checkbox picks the photos not saved yet (all of them when everything is saved).
+  Future<void> _toggleRoll(RollInfo r) async {
+    final l = lists[r.dir] ?? await _load(r);
+    if (!mounted) return;
+    final fresh = l.where((p) => !_saved(p)).toList();
+    final target = fresh.isEmpty ? l : fresh;
+    setState(() {
+      if (target.every(selected.contains)) {
+        selected.removeAll(target);
+      } else {
+        selected.addAll(target);
+      }
+    });
+  }
+
+  Future<void> _selectNew() async {
+    for (final r in c.rolls) {
+      final l = lists[r.dir] ?? await _load(r);
+      if (!mounted) return;
+      selected.addAll(l.where((p) => !_saved(p)));
+    }
+    setState(() {});
+  }
+
+  Future<void> _selectAll() async {
+    for (final r in c.rolls) {
+      final l = lists[r.dir] ?? await _load(r);
+      if (!mounted) return;
+      selected.addAll(l);
+    }
+    setState(() {});
+  }
+
   Widget _rollList(BuildContext context) {
     if (c.rolls.isEmpty) {
       return const Center(child: Text('No developed rolls on the camera yet.\nDevelop a roll first.', textAlign: TextAlign.center));
@@ -87,14 +135,7 @@ class _TransferScreenState extends State<TransferScreen> {
     return Column(children: [
       Expanded(
         child: ListView(children: [
-          for (final RollInfo r in c.rolls)
-            CheckboxListTile(
-              key: Key('roll-${r.dir}'),
-              title: Text(r.title),
-              subtitle: Text('${r.film} · ${r.count} photos'),
-              value: selected.contains(r.dir),
-              onChanged: (v) => setState(() => v! ? selected.add(r.dir) : selected.remove(r.dir)),
-            ),
+          for (final RollInfo r in c.rolls) _rollTile(context, r),
         ]),
       ),
       if (c.lookOf != null)
@@ -107,20 +148,132 @@ class _TransferScreenState extends State<TransferScreen> {
           onChanged: (v) => setState(() => c.develop = v),
         ),
       Row(children: [
+        TextButton(key: const Key('select-new'), onPressed: _selectNew, child: const Text('New')),
         TextButton(
-          onPressed: () => setState(() => selected.addAll(c.rolls.map((r) => r.dir))),
+          key: const Key('select-all'),
+          onPressed: _selectAll,
           child: const Text('Select all'),
         ),
+        if (selected.isNotEmpty) TextButton(onPressed: () => setState(selected.clear), child: const Text('None')),
         const Spacer(),
         FilledButton.icon(
           key: const Key('download'),
           icon: const Icon(Icons.download),
-          label: const Text('Download'),
-          onPressed: selected.isEmpty
-              ? null
-              : () => c.download([for (final r in c.rolls) if (selected.contains(r.dir)) r]),
+          label: Text(selected.isEmpty ? 'Download' : 'Download ${selected.length}'),
+          onPressed: selected.isEmpty ? null : () => c.downloadPhotos(_ordered()),
         ),
       ]),
     ]);
   }
+
+  /// The chosen photos in camera order.
+  List<PhotoRef> _ordered() => [
+        for (final r in c.rolls)
+          for (final p in lists[r.dir] ?? const <PhotoRef>[])
+            if (selected.contains(p)) p
+      ];
+
+  Widget _rollTile(BuildContext context, RollInfo r) {
+    final l = lists[r.dir];
+    final n = l == null ? 0 : l.where(selected.contains).length;
+    final bool? state = l == null || n == 0 ? false : (n == l.length ? true : null);
+    return ExpansionTile(
+      key: Key('roll-${r.dir}'),
+      maintainState: true,
+      leading: Checkbox(
+        key: Key('roll-check-${r.dir}'),
+        tristate: true,
+        value: state,
+        onChanged: (_) => _toggleRoll(r),
+      ),
+      title: Text(r.title),
+      subtitle: Text('${r.film} · ${r.count} photos'
+          '${l == null ? '' : ' · ${l.where((p) => !_saved(p)).length} new'}'
+          '${n > 0 ? ' · $n selected' : ''}'),
+      onExpansionChanged: (open) {
+        if (open && l == null) _load(r);
+      },
+      children: [
+        if (l == null)
+          const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())
+        else
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 4,
+            crossAxisSpacing: 4,
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            children: [
+              for (final p in l)
+                _Thumb(
+                  key: Key('photo-${p.dir}/${p.name}'),
+                  controller: c,
+                  photo: p,
+                  selected: selected.contains(p),
+                  saved: _saved(p),
+                  onTap: () => setState(() => selected.contains(p) ? selected.remove(p) : selected.add(p)),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// One photo of a roll: a small preview that toggles its selection when tapped.
+class _Thumb extends StatefulWidget {
+  const _Thumb({super.key, required this.controller, required this.photo, required this.selected, required this.saved, required this.onTap});
+  final TransferController controller;
+  final PhotoRef photo;
+  final bool selected, saved;
+  final VoidCallback onTap;
+
+  @override
+  State<_Thumb> createState() => _ThumbState();
+}
+
+class _ThumbState extends State<_Thumb> {
+  late final Future<Uint8List> bytes = widget.controller.preview(widget.photo);
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: Stack(fit: StackFit.expand, children: [
+        FutureBuilder<Uint8List>(
+          future: bytes,
+          builder: (_, snap) => snap.hasData
+              ? Image.memory(snap.data!, fit: BoxFit.cover, cacheWidth: 240, gaplessPlayback: true, errorBuilder: (_, _, _) => const _Blank(broken: true))
+              : _Blank(broken: snap.hasError),
+        ),
+        if (widget.selected) DecoratedBox(decoration: BoxDecoration(color: primary.withValues(alpha: 0.28), border: Border.all(color: primary, width: 3))),
+        if (widget.saved)
+          Positioned(
+            left: 4,
+            bottom: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text('Saved', key: Key('saved-badge'), style: TextStyle(color: Colors.white, fontSize: 11)),
+              ),
+            ),
+          ),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: Icon(widget.selected ? Icons.check_circle : Icons.circle_outlined, color: widget.selected ? primary : Colors.white, size: 22),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Blank extends StatelessWidget {
+  const _Blank({this.broken = false});
+  final bool broken;
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: Colors.black12, child: Center(child: Icon(broken ? Icons.broken_image_outlined : Icons.image_outlined, color: Colors.black38)));
 }

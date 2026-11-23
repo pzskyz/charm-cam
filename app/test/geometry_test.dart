@@ -152,33 +152,49 @@ void main() {
     expect(out.width, inInclusiveRange(60, 79));
   });
 
-  testWidgets('zoom viewer opens and double-tap zooms', (t) async {
+  testWidgets('zoom happens on the editing picture: double-tap, pinch, pan, reset', (t) async {
     final big = img.Image(width: 64, height: 48)..clear(img.ColorRgb8(10, 120, 200));
     await t.pumpWidget(MaterialApp(
         home: PhotoEditScreen(
             path: '/fake.jpg', bytes: Uint8List.fromList(img.encodeJpg(big)), presets: PresetStore(LookStore()), saver: _Saver())));
-    for (var i = 0; i < 50 && find.byKey(const Key('pe-zoom')).evaluate().isEmpty; i++) {
+    for (var i = 0; i < 50 && find.byKey(const Key('pe-rot-r')).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pump();
     }
-    await t.tap(find.byKey(const Key('pe-zoom')));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const Key('zoom-viewer')), findsOneWidget);
-    for (var i = 0; i < 30 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-      await t.pump();
-    }
-    final area = find.byKey(const Key('zoom-area'));
+    double scale() => t.widget<Transform>(find.ancestor(of: find.byKey(const Key('pe-picture')), matching: find.byType(Transform)).first).transform.getMaxScaleOnAxis();
+    expect(scale(), 1.0);
+    expect(find.byKey(const Key('pe-zoom-reset')), findsNothing);
+    final area = find.byKey(const Key('pe-image'));
     final c = t.getCenter(area);
-    final g1 = await t.startGesture(c);
-    await g1.up();
-    await t.pump(const Duration(milliseconds: 50));
-    final g2 = await t.startGesture(c);
-    await g2.up();
+    // double-tap zooms in, double-tap again fits
+    for (var k = 0; k < 2; k++) {
+      final g1 = await t.startGesture(c);
+      await g1.up();
+      await t.pump(const Duration(milliseconds: 50));
+      final g2 = await t.startGesture(c);
+      await g2.up();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(scale(), k == 0 ? closeTo(3, 0.01) : closeTo(1, 0.01));
+    }
+    // pinch with two fingers
+    final a = await t.startGesture(c + const Offset(-20, 0), pointer: 1);
+    final b = await t.startGesture(c + const Offset(20, 0), pointer: 2);
+    await a.moveBy(const Offset(-30, 0));
+    await b.moveBy(const Offset(30, 0));
     await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
-    final viewer = t.widget<InteractiveViewer>(find.byKey(const Key('zoom-viewer')));
-    expect(viewer.transformationController!.value.getMaxScaleOnAxis(), closeTo(3, 0.01));
+    await a.up();
+    await b.up();
+    await t.pump(const Duration(milliseconds: 100));
+    final z = scale();
+    expect(z, greaterThan(1.2));
+    expect(find.byKey(const Key('pe-zoom-reset')), findsOneWidget);
+    // one finger now pans instead of changing the intensity
+    await t.drag(area, const Offset(-40, 0));
+    await t.pump();
+    expect(scale(), closeTo(z, 0.001));
+    await t.tap(find.byKey(const Key('pe-zoom-reset')));
+    await t.pump();
+    expect(scale(), 1.0);
+    await t.pump(const Duration(milliseconds: 500));
   });
 }

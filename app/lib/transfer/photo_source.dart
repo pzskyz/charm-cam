@@ -12,7 +12,8 @@ class RollInfo {
 
 class PhotoRef {
   final String dir, name;
-  const PhotoRef(this.dir, this.name);
+  final int? size; // bytes, when the camera lists it
+  const PhotoRef(this.dir, this.name, [this.size]);
   @override
   bool operator ==(Object other) => other is PhotoRef && other.dir == dir && other.name == name;
   @override
@@ -63,7 +64,7 @@ class HttpPhotoSource implements PhotoSource {
   Future<List<PhotoRef>> photos(String dir) async {
     final u = Uri.parse('$base/list').replace(queryParameters: dir.isEmpty ? null : {'dir': dir});
     final j = jsonDecode(utf8.decode(await _get(u))) as List;
-    return [for (final p in j) PhotoRef(dir, p['name'] as String)];
+    return [for (final p in j) PhotoRef(dir, p['name'] as String, (p['size'] as num?)?.toInt())];
   }
 
   @override
@@ -95,7 +96,7 @@ class MockPhotoSource implements PhotoSource {
       ];
   @override
   Future<List<PhotoRef>> photos(String dir) async =>
-      [for (final n in _data[dir] ?? const <String>[]) PhotoRef(dir, n)];
+      [for (final n in _data[dir] ?? const <String>[]) PhotoRef(dir, n, 4)];
   @override
   Future<Uint8List> fetch(PhotoRef p) async {
     if (p == failOn) throw 'Camera answered 404';

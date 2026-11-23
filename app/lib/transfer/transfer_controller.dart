@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../link/camera_link.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
+import 'download_log.dart';
 import 'photo_saver.dart';
 import 'photo_source.dart';
 import 'wifi_joiner.dart';
@@ -17,7 +18,14 @@ class TransferController extends ChangeNotifier {
     required this.saver,
     required this.sourceFactory,
     this.lookOf,
+    this.downloaded,
   });
+
+  /// Which photos are already on the phone (optional).
+  final DownloadLog? downloaded;
+
+  /// What the session is doing right now (shown while connecting).
+  String step = '';
 
   final CameraLink link;
   final WifiJoiner joiner;
@@ -38,6 +46,37 @@ class TransferController extends ChangeNotifier {
   final List<String> failed = [];
   PhotoSource? _src;
   bool _closed = false;
+  final _lists = <String, List<PhotoRef>>{};
+  final _cache = <PhotoRef, Uint8List>{};
+  Future<void> _queue = Future.value();
+
+  /// The photos of one roll (loaded once).
+  Future<List<PhotoRef>> photosOf(RollInfo r) async {
+    final hit = _lists[r.dir];
+    if (hit != null) return hit;
+    final src = _src;
+    if (src == null) throw 'Not connected to the camera';
+    return _lists[r.dir] = await src.photos(r.dir);
+  }
+
+  /// One photo's bytes. Requests are queued one at a time (the camera is a tiny
+  /// server) and kept, so a thumbnail that was already shown is not fetched again
+  /// when the photo is downloaded.
+  Future<Uint8List> preview(PhotoRef p) {
+    final hit = _cache[p];
+    if (hit != null) return Future.value(hit);
+    final src = _src;
+    if (src == null) return Future.error('Not connected to the camera');
+    final r = _queue.then((_) async {
+      final c = _cache[p];
+      if (c != null) return c;
+      final b = await src.fetch(p);
+      _cache[p] = b;
+      return b;
+    });
+    _queue = r.then((_) {}, onError: (_) {});
+    return r;
+  }
 
   void _set(TransferPhase p, {String? err}) {
     phase = p;
@@ -47,12 +86,17 @@ class TransferController extends ChangeNotifier {
 
   /// Starts the hotspot, joins it and loads the roll list.
   Future<void> start() async {
+    step = 'Starting the camera hotspot…';
     _set(TransferPhase.joining);
     try {
       await link.command('wifi:1');
       final creds = await link.readWifi();
       if (creds == null) throw 'The camera did not provide Wi-Fi credentials';
+      step = 'Joining ${creds.ssid}…';
+      notifyListeners();
       await joiner.join(creds.ssid, creds.pass);
+      step = 'Reading the photo list…';
+      notifyListeners();
       _src = sourceFactory();
       rolls = await _src!.rolls();
       _set(TransferPhase.ready);
@@ -65,23 +109,40 @@ class TransferController extends ChangeNotifier {
   /// Downloads every photo of the chosen rolls into the gallery. One failed
   /// photo does not stop the rest; failures are listed in [failed].
   Future<void> download(List<RollInfo> chosen) async {
-    final src = _src;
-    if (src == null || phase != TransferPhase.ready) return;
-    failed.clear();
-    developed = 0;
-    done = 0;
-    total = 0;
+    if (_src == null || phase != TransferPhase.ready) return;
     _set(TransferPhase.downloading);
     try {
       final refs = <PhotoRef>[];
       for (final r in chosen) {
-        refs.addAll(await src.photos(r.dir));
+        refs.addAll(await photosOf(r));
       }
-      total = refs.length;
-      notifyListeners();
+      await _save(refs);
+    } catch (e) {
+      _set(TransferPhase.failed, err: e.toString());
+    }
+  }
+
+  /// Downloads just these photos.
+  Future<void> downloadPhotos(List<PhotoRef> refs) async {
+    if (_src == null || phase != TransferPhase.ready) return;
+    _set(TransferPhase.downloading);
+    try {
+      await _save(refs);
+    } catch (e) {
+      _set(TransferPhase.failed, err: e.toString());
+    }
+  }
+
+  Future<void> _save(List<PhotoRef> refs) async {
+    failed.clear();
+    developed = 0;
+    done = 0;
+    total = refs.length;
+    notifyListeners();
+    {
       for (final p in refs) {
         try {
-          final bytes = await src.fetch(p);
+          final bytes = await preview(p);
           final base = p.name.replaceAll(RegExp(r'\.jpe?g$', caseSensitive: false), '');
           var out = bytes;
           final film = _filmOf(p.dir);
@@ -94,6 +155,7 @@ class TransferController extends ChangeNotifier {
             }
           }
           await saver.save(out, p.dir.isEmpty ? base : '${p.dir}_$base');
+          await downloaded?.add(p, p.size ?? bytes.length);
         } catch (e) {
           failed.add('${p.dir}/${p.name}: $e');
         }
@@ -101,8 +163,6 @@ class TransferController extends ChangeNotifier {
         notifyListeners();
       }
       _set(TransferPhase.done);
-    } catch (e) {
-      _set(TransferPhase.failed, err: e.toString());
     }
   }
 
@@ -121,6 +181,8 @@ class TransferController extends ChangeNotifier {
   Future<void> _shutdown() async {
     _src?.close();
     _src = null;
+    _lists.clear();
+    _cache.clear();
     await joiner.leave();
     try {
       await link.command('wifi:0');

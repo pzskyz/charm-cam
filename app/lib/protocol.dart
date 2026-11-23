@@ -19,12 +19,23 @@ enum CmdResult { ok, blocked, bad, fail }
 CmdResult parseResult(String? s) => CmdResult.values
     .firstWhere((r) => r.name == s, orElse: () => CmdResult.ok);
 
+/// Photo sizes the camera can be set to (ids as in the firmware), smallest first.
+const photoSizes = <({String id, int w, int h})>[
+  (id: 'qvga', w: 320, h: 240),
+  (id: 'vga', w: 640, h: 480),
+  (id: 'svga', w: 800, h: 600),
+  (id: 'xga', w: 1024, h: 768),
+  (id: 'sxga', w: 1280, h: 1024),
+  (id: 'uxga', w: 1600, h: 1200),
+];
+
 class CamStatus {
   final String film; // '' = no roll loaded
   final bool digital;
   final int frames, total;
   final bool developed, flash, flat, wifi, pair;
   final int bonds;
+  final String size, sizeMax; // photo size now / largest this board can hold ('' = camera does not say)
   final CmdResult res;
 
   const CamStatus({
@@ -38,6 +49,8 @@ class CamStatus {
     this.wifi = false,
     this.pair = false,
     this.bonds = 0,
+    this.size = '',
+    this.sizeMax = '',
     this.res = CmdResult.ok,
   });
 
@@ -60,6 +73,8 @@ class CamStatus {
         wifi: j['wifi'] as bool? ?? false,
         pair: j['pair'] as bool? ?? false,
         bonds: j['bonds'] as int? ?? 0,
+        size: j['sz'] as String? ?? '',
+        sizeMax: j['szm'] as String? ?? '',
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -78,6 +93,8 @@ class CamStatus {
         'wifi': wifi,
         'pair': pair,
         'bonds': bonds,
+        if (size.isNotEmpty) 'sz': size,
+        if (sizeMax.isNotEmpty) 'szm': sizeMax,
         'res': res.name,
       });
 
@@ -92,6 +109,8 @@ class CamStatus {
     bool? wifi,
     bool? pair,
     int? bonds,
+    String? size,
+    String? sizeMax,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -105,6 +124,8 @@ class CamStatus {
         wifi: wifi ?? this.wifi,
         pair: pair ?? this.pair,
         bonds: bonds ?? this.bonds,
+        size: size ?? this.size,
+        sizeMax: sizeMax ?? this.sizeMax,
         res: res ?? this.res,
       );
 }
