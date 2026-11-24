@@ -32,6 +32,10 @@ void main() {
         link: link,
         transferFactory: (l) => TransferController(link: l, joiner: NoopWifiJoiner(), saver: _Saver(), sourceFactory: MockPhotoSource.new)));
     await t.pump();
+    expect(find.byKey(const Key('size-svga')), findsNothing); // not on the Camera tab: it is in Camera settings
+    await t.ensureVisible(find.byKey(const Key('camera-settings')));
+    await t.tap(find.byKey(const Key('camera-settings')));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('size-svga')), findsOneWidget);
     expect(find.byKey(const Key('size-xga')), findsNothing); // beyond this board
     await t.ensureVisible(find.byKey(const Key('size-svga')));

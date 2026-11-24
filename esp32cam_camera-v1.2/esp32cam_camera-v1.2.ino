@@ -61,6 +61,16 @@
 
 // led.ino
 void blinkStep(int count, int onMs = 120, int offMs = 120);
+// Boot progress blinks cost ~7 s of the ~9.5 s boot (real init is ~1 s). Off by default;
+// build with -DBOOT_STEP_BLINK=1 to see which step the board got to without a serial log.
+#ifndef BOOT_STEP_BLINK
+#define BOOT_STEP_BLINK 0
+#endif
+#if BOOT_STEP_BLINK
+#define BOOT_STEP(...) blinkStep(__VA_ARGS__)
+#else
+#define BOOT_STEP(...) ((void)0)
+#endif
 void blinkStatusWarning(int count = 3, int onMs = 100, int offMs = 100);
 void blinkFlashFast(int count = 3, int onMs = 80, int offMs = 80);
 void signalNewRollLoaded();
@@ -116,6 +126,11 @@ void initControls();
 void pollControls();
 void prepareForRestart();
 
+// power.ino
+void powerNoteActivity();
+void powerLoop();
+int  powerState();   // 0 awake, 1 sensor still off, 2 standby (BLE still connected)
+
 // handlers.ino
 void registerRoutes();
 
@@ -138,6 +153,9 @@ static const int         PHOTO_SIZE_W[]    = {320, 640, 800, 1024, 1280, 1600};
 static const int         PHOTO_SIZE_COUNT  = 6;
 int photoSizeIdx    = -1;   // the user's choice (-1 = default for this board), saved in NVS
 int photoSizeActive = 1;    // what the running camera is set to
+// Idle power policy (power.ino), seconds, 0 = never. Set from the app, saved in NVS.
+int  idleSec = 10;   // standby (sensor off, CPU slowed, SD unmounted, BLE kept) after this long
+volatile unsigned long lastActivityMs = 0;
 unsigned long restartAtMs = 0;   // != 0: restart the board at this time (lets the BLE answer go out first)
 bool cameraSuspendedForWifi = false;   // boards without PSRAM: the camera is stopped while the hotspot runs (see wifiStart)
 bool wifiOn           = false;   // hotspot + web server running
@@ -178,15 +196,15 @@ void setup() {
   digitalWrite(LED_FLASH_PIN, LOW);
   pinMode(STATUS_LED_PIN, OUTPUT);
   digitalWrite(STATUS_LED_PIN, HIGH);
-  blinkStep(1, 250, 250);  // setup entered
+  BOOT_STEP(1, 250, 250);  // setup entered
 
 #if FEATURE_SIM
   Serial.begin(115200);
 #endif
-  delay(500);              // LOG goes out through the ROM console: no begin() needed
+  delay(100);   // LOG goes out through the ROM console: no begin() needed
   LOG.println("\n\nCharm-Cam starting...");
   initControls();
-  blinkStep(2);            // serial ready
+  BOOT_STEP(2);            // serial ready
 
   // Load persisted settings
   loadAppSettings();
@@ -198,14 +216,14 @@ void setup() {
   LOG.println(">> STEP 1: Wi-Fi policy...");
   bool wifiResume = takeWifiResume();
   LOG.println(">> STEP 1 OK");
-  blinkStep(3);            // settings / Wi-Fi policy done
+  BOOT_STEP(3);            // settings / Wi-Fi policy done
 
   // SD card first: measured on a board without PSRAM, a large camera buffer taken first
   // left too little memory to mount the card (mount_to_vfs ESP_ERR_NO_MEM).
   LOG.println(">> STEP 2: SD...");
   sdCardOK = initSD();
   LOG.println(">> STEP 2 OK");
-  blinkStep(4);            // SD init finished
+  BOOT_STEP(4);            // SD init finished
 
   // Camera (takes the largest block that is left; steps down a size if it does not fit)
   LOG.println(">> STEP 3: Camera...");
@@ -216,14 +234,14 @@ void setup() {
   loadRollState();
   applyCurrentFilmLook();  // restore film look without needing the web UI
   LOG.println(">> STEP 3 OK");
-  blinkStep(5);            // camera init finished
+  BOOT_STEP(5);            // camera init finished
 
   // Web server routes (registered once; the listener is started with the hotspot)
   LOG.println(">> STEP 4: Web routes...");
   registerRoutes();
   if (WIFI_START_AT_BOOT || wifiResume) wifiStart();
   LOG.println(">> STEP 4 OK");
-  blinkStep(6);            // routes registered
+  BOOT_STEP(6);            // routes registered
 
 #if FEATURE_BLE
   LOG.println(">> STEP 5: BLE...");
@@ -232,7 +250,8 @@ void setup() {
 #endif
 
   // Ready signal — 3x flash blink
-  blinkFlashFast(3, 80, 80);
+  blinkFlashFast(2, 50, 50);
+  powerNoteActivity();
 
   LOG.println(wifiOn ? "Ready. Press shutter button to capture."
                         : "Ready. Wi-Fi is off — press the Wi-Fi button to start the hotspot.");
@@ -251,4 +270,5 @@ void loop() {
   bleLoop();
 #endif
   pollControls();
+  powerLoop();
 }

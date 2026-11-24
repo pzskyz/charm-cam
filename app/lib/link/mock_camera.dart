@@ -13,7 +13,7 @@ class MockCameraLink extends CameraLink {
 
   final Duration latency;
   LinkState _state = LinkState.disconnected;
-  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga');
+  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10);
   late List<FilmParams> _presets = [for (final f in factoryFilms) f.factory];
   Timer? _wifiTimer;
   bool _wifiPassIssued = false;
@@ -98,6 +98,9 @@ class MockCameraLink extends CameraLink {
       case 'flash:0':
         _status = s.copyWith(flash: cmd == 'flash:1');
         return CmdResult.ok;
+      case 'wake':
+        _status = s.copyWith(power: 0);
+        return CmdResult.ok;
       case 'flat:1':
       case 'flat:0':
         _status = s.copyWith(flat: cmd == 'flat:1');
@@ -108,6 +111,11 @@ class MockCameraLink extends CameraLink {
         final max = photoSizes.indexWhere((p) => p.id == s.sizeMax);
         if (want < 0 || want > max) return CmdResult.bad;
         _status = s.copyWith(size: id);
+        return CmdResult.ok;
+      case final c when c.startsWith('idle:'):
+        final n = int.tryParse(c.substring(5));
+        if (n == null || n < 0 || n > 3600) return CmdResult.bad;
+        _status = s.copyWith(idleSec: n);
         return CmdResult.ok;
       case 'wifi:1':
         _wifiPassIssued = true;

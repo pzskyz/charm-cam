@@ -51,6 +51,13 @@ static void recoverSccbBus() {
 static int xclkHz = 20000000;
 #endif
 
+bool cameraIdleOff = false;   // sensor clock slowed by the idle policy (power.ino); the driver keeps running
+#ifndef IDLE_XCLK_MHZ
+#define IDLE_XCLK_MHZ 5   // sensor clock while idle (normal 20)
+#endif
+void applyCurrentFilmLook();
+int  camWarmFrames = 0;      // frames to drop at the next shot: auto exposure is still settling after a start
+
 // Before a software restart: stop the driver and power the sensor down.
 void shutdownCamera() {
 #if !FEATURE_SIM
@@ -65,7 +72,76 @@ void shutdownCamera() {
 
 // A shot requested while the camera isn't running tries to start it again, at
 // most once every 15 s, so a flaky start doesn't need a power cycle.
+// Idle policy: the sensor clock (XCLK) is slowed down, not the sensor stopped. The sensor keeps
+// streaming JPEG frames, just slowly, so it dissipates less and the driver stays in sync.
+// (Tried first and failed on hardware: stopping and re-initialising the driver, and the PWDN pin.
+// In both cases only one frame arrived after the restart and every later esp_camera_fb_get() timed
+// out after 4 s.) Waking restores the clock; the next shot drops a few frames while exposure settles.
+#if !FEATURE_SIM
+static void sensorTuning(sensor_t* s) {
+  s->set_vflip(s, 0);
+  s->set_hmirror(s, 0);
+  s->set_brightness(s, 1);
+  s->set_saturation(s, 0);
+  // Sensor corrections that are cheap and only help: lens shading (dark corners),
+  // bad / white pixel cancel, gamma, down-size filter.
+  s->set_lenc(s, 1);
+  s->set_bpc(s, 1);
+  s->set_wpc(s, 1);
+  s->set_raw_gma(s, 1);
+  s->set_dcw(s, 1);
+}
+#endif
+
+#ifndef IDLE_PWDN
+#define IDLE_PWDN 0   // 0: slow the sensor clock while idle (next shot ~0.8 s). 1: hardware standby through PWDN, coolest but the next shot takes ~3 s (build with -DIDLE_PWDN=1)
+#endif
+
+void sensorStandby() {
+#if !FEATURE_SIM
+#if IDLE_PWDN
+  pinMode(PWDN_GPIO_NUM, OUTPUT);
+  digitalWrite(PWDN_GPIO_NUM, HIGH);
+#else
+  sensor_t* s = esp_camera_sensor_get();
+  if (s) s->set_xclk(s, LEDC_TIMER_0, IDLE_XCLK_MHZ);
+#endif
+#endif
+  cameraIdleOff = true;
+}
+
+void sensorWake() {
+  if (!cameraIdleOff) return;
+#if !FEATURE_SIM
+#if IDLE_PWDN
+  digitalWrite(PWDN_GPIO_NUM, LOW);
+  delay(30);
+  // Same steps the driver does at start: reset, then the output format, size and quality
+  // (the registers may not survive the standby).
+  sensor_t* s = esp_camera_sensor_get();
+  if (s) {
+    framesize_t fs = (framesize_t)s->status.framesize;
+    int q = s->status.quality;
+    s->reset(s);
+    delay(10);
+    s->set_pixformat(s, PIXFORMAT_JPEG);
+    s->set_framesize(s, fs);
+    s->set_quality(s, q);
+    sensorTuning(s);
+  }
+  applyCurrentFilmLook();
+#else
+  sensor_t* s = esp_camera_sensor_get();
+  if (s) s->set_xclk(s, LEDC_TIMER_0, xclkHz / 1000000);
+#endif
+#endif
+  cameraIdleOff = false;
+  camWarmFrames = 4;
+  LOG.println("Sensor back on");
+}
+
 bool recoverCamera() {
+  if (cameraIdleOff) sensorWake();
   if (cameraOK) return true;
   if (cameraSuspendedForWifi) return false;   // stopped on purpose while the hotspot runs
   static unsigned long lastTry = 0;
@@ -131,7 +207,7 @@ bool initCamera() {
   // UXGA (1600x1200) requires PSRAM; without it the JPEG buffer lives in DRAM
   if (hasPsram) {
     config.frame_size   = FS[want];
-    config.jpeg_quality = 10;   // was 8: about a quarter smaller files, no visible difference
+    config.jpeg_quality = 6;    // 0 = best .. 63. 4 made the driver stop delivering frames after a few idle seconds ("Frame capture failed", every shot until reboot); 6 verified stable, ~200 KB per UXGA shot, 10 was ~110 KB .. 63. 4 is the practical floor: below it the OV2640 can overflow the frame buffer and corrupt frames
     config.fb_count     = 2;
     // Keep the newest frame in the buffers (not the oldest), so a shot only has
     // to wait about one frame instead of flushing stale ones.
@@ -154,8 +230,8 @@ bool initCamera() {
   // answering register writes; a marginal ribbon connection looks the same.
   esp_log_level_set("gpio", ESP_LOG_NONE);   // the driver's ISR-service message is harmless noise
   pinMode(PWDN_GPIO_NUM, OUTPUT);
-  digitalWrite(PWDN_GPIO_NUM, LOW);          // sensor powered (it may have been shut down before a restart)
-  delay(200);
+  powerCycleSensor(30);                      // clean start every time (a sensor left running by a warm reset fails the first probe, +0.6 s)
+  delay(50);
   esp_err_t err = ESP_FAIL;
   for (int attempt = 1; attempt <= 3 && err != ESP_OK; attempt++) {
     if (attempt == 2) { recoverSccbBus(); powerCycleSensor(100); delay(200); }
@@ -188,10 +264,7 @@ bool initCamera() {
 
   // OV2640 default tuning
   sensor_t* s = esp_camera_sensor_get();
-  s->set_vflip(s, 0);
-  s->set_hmirror(s, 0);
-  s->set_brightness(s, 1);
-  s->set_saturation(s, 0);
+  sensorTuning(s);
   camDefaultGain = s->status.gainceiling;
 
   LOG.println("Camera initialised OK");
@@ -215,6 +288,9 @@ int findFilmIndex(const String& id) {
 void applyFilmLook(const String& id) {
   int idx = findFilmIndex(id);
   if (idx < 0) idx = findFilmIndex(DEFAULT_FILM_ID);
+#if IDLE_PWDN
+  if (cameraIdleOff) return;   // sensor in standby: sensorWake() applies the look
+#endif
   // Flat mode: ignore the film's sensor settings, send a soft neutral frame.
   static const FilmParams FLAT = { 0, -1, -1, 0, 0, 0, -1, 0 };
   const FilmParams& f = flatMode ? FLAT : filmParams[idx];

@@ -17,6 +17,7 @@ import '../presets/presets_tab.dart';
 import '../transfer/photo_saver.dart';
 import '../ui/brand.dart';
 import '../look/samples.dart';
+import 'camera_settings.dart';
 import 'presets.dart';
 import 'transfer.dart';
 
@@ -204,14 +205,16 @@ class _Connected extends StatelessWidget {
         value: s.flash,
         onChanged: (v) => link.command(v ? 'flash:1' : 'flash:0'),
       ),
-      SwitchListTile(
-        key: const Key('flat'),
-        title: const Text('Flat mode'),
-        subtitle: const Text('Camera sends a soft neutral image; the phone applies the whole look'),
-        value: s.flat,
-        onChanged: (v) => link.command(v ? 'flat:1' : 'flat:0'),
+      ListTile(
+        key: const Key('camera-settings'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.tune),
+        title: const Text('Camera settings'),
+        subtitle: Text(CameraSettingsScreen.summary(s)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => CameraSettingsScreen(link: link))),
       ),
-      if (s.sizeMax.isNotEmpty) _SizePicker(status: s, link: link),
       if (sync != null) _SyncTile(sync: sync!),
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
@@ -265,35 +268,6 @@ class _SyncTile extends StatelessWidget {
       );
 }
 
-class _SizePicker extends StatelessWidget {
-  const _SizePicker({required this.status, required this.link});
-  final CamStatus status;
-  final CameraLink link;
-
-  @override
-  Widget build(BuildContext context) {
-    final max = photoSizes.indexWhere((p) => p.id == status.sizeMax);
-    final sizes = max < 0 ? const <({String id, int w, int h})>[] : photoSizes.sublist(0, max + 1);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Photo size'),
-        const SizedBox(height: 6),
-        Wrap(spacing: 8, children: [
-          for (final p in sizes)
-            ChoiceChip(
-              key: Key('size-${p.id}'),
-              label: Text('${p.w}×${p.h}'),
-              selected: status.size == p.id,
-              onSelected: status.wifi || status.size == p.id ? null : (_) => link.command('size:${p.id}'),
-            ),
-        ]),
-        if (status.wifi) const Padding(padding: EdgeInsets.only(top: 4), child: Text('Not while Wi-Fi is on', style: TextStyle(fontSize: 12))),
-      ]),
-    );
-  }
-}
-
 class _StatusCard extends StatelessWidget {
   const _StatusCard({required this.s, required this.link});
   final CamStatus s;
@@ -337,15 +311,24 @@ class _StatusCard extends StatelessWidget {
     return Card(
       child: ListTile(
         key: const Key('status'),
-        leading: const Icon(Icons.bluetooth_connected),
+        leading: Icon(s.power == 2 ? Icons.bedtime_outlined : Icons.bluetooth_connected),
         title: Text(line),
         isThreeLine: true,
+        trailing: s.power >= 1
+            ? TextButton(key: const Key('wake'), onPressed: () => link.command('wake'), child: const Text('Wake'))
+            : null,
         subtitle: Text([
           if (s.digital || s.film.isNotEmpty)
             s.flat
                 ? '${f.name}: Flat mode (sensor preset bypassed)'
                 : '${f.name}: ${f.preset}${f.detail.isEmpty ? '' : '\n${f.detail}'}',
           'Flash ${s.flash ? 'on' : 'off'} · Wi-Fi ${s.wifi ? 'on' : 'off'}',
+          if (s.power >= 0)
+            switch (s.power) {
+              1 => 'Sensor off: starts with the next shot',
+              2 => 'Standby: wakes on any command or button',
+              _ => 'Awake',
+            },
         ].join('\n')),
       ),
     );
@@ -362,10 +345,28 @@ class _TransferTile extends StatelessWidget {
         child: ListTile(
           key: const Key('transfer'),
           leading: Icon(link.status.wifi ? Icons.wifi : Icons.photo_library_outlined),
-          title: const Text('Get photos'),
-          subtitle: const Text('Joins the camera hotspot and saves photos to the gallery'),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => TransferScreen(controller: factory(link)))),
+          title: const Text('Get photos over Wi-Fi'),
+          subtitle: const Text('For many photos or whole rolls. New photos already sync over Bluetooth.'),
+          onTap: () async {
+            final go = await showDialog<bool>(
+              context: context,
+              builder: (c) => AlertDialog(
+                key: const Key('wifi-confirm'),
+                title: const Text('Transfer over Wi-Fi?'),
+                content: const Text(
+                    'The camera will start its Wi-Fi hotspot and this phone will leave its current network to join it. '
+                    'It uses more battery on both and loses the internet meanwhile. '
+                    'Photos taken in digital mode already arrive over Bluetooth, so you only need this for older photos or a whole roll.'),
+                actions: [
+                  TextButton(key: const Key('wifi-cancel'), onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                  FilledButton(key: const Key('wifi-go'), onPressed: () => Navigator.pop(c, true), child: const Text('Start Wi-Fi')),
+                ],
+              ),
+            );
+            if (go != true || !context.mounted) return;
+            await Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => TransferScreen(controller: factory(link))));
+          },
         ),
       );
 }

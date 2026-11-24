@@ -34,7 +34,7 @@ class _TransferScreenState extends State<TransferScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: c,
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: const Text('Get photos')),
+          appBar: AppBar(title: const Text('Get photos over Wi-Fi')),
           body: Padding(padding: const EdgeInsets.all(16), child: _body(context)),
         ),
       );

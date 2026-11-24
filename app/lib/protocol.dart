@@ -38,6 +38,11 @@ class CamStatus {
   final int bonds;
   final int digitalSeq; // number of the newest digital photo (digital_<n>.jpg); 0 = none / not reported
   final String size, sizeMax; // photo size now / largest this board can hold ('' = camera does not say)
+  /// Standby after this many idle seconds, 0 = never, -1 = this firmware does not report it.
+  final int idleSec;
+  /// What the camera is doing power-wise: 0 awake, 1 awake with the sensor still off, 2 standby
+  /// (BLE still connected), -1 unknown.
+  final int power;
   final CmdResult res;
 
   const CamStatus({
@@ -54,6 +59,8 @@ class CamStatus {
     this.size = '',
     this.sizeMax = '',
     this.digitalSeq = 0,
+    this.idleSec = -1,
+    this.power = -1,
     this.res = CmdResult.ok,
   });
 
@@ -79,6 +86,8 @@ class CamStatus {
         size: j['sz'] as String? ?? '',
         sizeMax: j['szm'] as String? ?? '',
         digitalSeq: j['ds'] as int? ?? 0,
+        idleSec: j['ids'] as int? ?? -1,
+        power: j['pw'] as int? ?? -1,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -100,6 +109,8 @@ class CamStatus {
         if (size.isNotEmpty) 'sz': size,
         if (sizeMax.isNotEmpty) 'szm': sizeMax,
         if (digitalSeq > 0) 'ds': digitalSeq,
+        if (idleSec >= 0) 'ids': idleSec,
+        if (power >= 0) 'pw': power,
         'res': res.name,
       });
 
@@ -117,6 +128,8 @@ class CamStatus {
     String? size,
     String? sizeMax,
     int? digitalSeq,
+    int? idleSec,
+    int? power,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -133,6 +146,8 @@ class CamStatus {
         size: size ?? this.size,
         sizeMax: sizeMax ?? this.sizeMax,
         digitalSeq: digitalSeq ?? this.digitalSeq,
+        idleSec: idleSec ?? this.idleSec,
+        power: power ?? this.power,
         res: res ?? this.res,
       );
 }

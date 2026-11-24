@@ -2,10 +2,12 @@
 // SD CARD INIT
 // ============================================================
 
-bool initSD() {
+// Mount the card only (no photo scan): used at boot and to bring it back after standby.
+bool sdMount() {
 #if FEATURE_SIM
   if (!LittleFS.begin(true)) { LOG.println("SIM: LittleFS mount failed"); return false; }
   LOG.println("SIM: LittleFS plays the SD card");
+  return true;
 #else
   // AI-Thinker uses 1-bit SD_MMC mode to free up GPIO13
   // Try the library's 40 MHz clock first, then slower clocks for cards or
@@ -29,7 +31,12 @@ bool initSD() {
     return false;
   }
   LOG.printf("SD card OK — %lluMB\n", SD_MMC.cardSize() / (1024 * 1024));
+  return true;
 #endif
+}
+
+bool initSD() {
+  if (!sdMount()) return false;
 
   // Count existing photos (for display) and find the highest digital_N
   // index, so new captures never reuse a filename after deletions.
@@ -261,15 +268,20 @@ String captureAndSave() {
   size_t frameLen = sizeof(SIM_JPEG);
   delay(100);
 #else
+  if (cameraIdleOff) sensorWake();
   if (!cameraOK && !recoverCamera()) {
     LOG.println("Camera is not running");
     return "";
   }
   // With CAMERA_GRAB_LATEST the newest frame is returned; drop one more so a
   // film look that was just applied has reached the image.
-  for (int i = 0; i < 1; i++) {
+  int drop = 1 + camWarmFrames;   // more after a sensor start: auto exposure / white balance need a few frames
+  camWarmFrames = 0;
+  for (int i = 0; i < drop; i++) {
+    unsigned long t0 = millis();
     camera_fb_t* stale = esp_camera_fb_get();
     if (stale) esp_camera_fb_return(stale);
+    if (drop > 1) LOG.printf("warm-up frame %d: %lu ms\n", i + 1, millis() - t0);
   }
 
   if (flashEnabled) digitalWrite(LED_FLASH_PIN, HIGH);
@@ -285,6 +297,7 @@ String captureAndSave() {
   size_t frameLen = fb->len;
 #endif
 
+  powerNoteActivity();
   photoCount++;
   String path;
   if (digitalMode) {

@@ -70,6 +70,7 @@ static bool pairingWindowOpen() {
 static inline uint32_t bleHandleBit(uint16_t h) { return h < 32 ? (1UL << h) : 0; }
 
 class BleServerCb : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer*, NimBLEConnInfo&) override { lastActivityMs = millis(); }
   void onDisconnect(NimBLEServer*, NimBLEConnInfo& ci, int) override {
     bleTrustedMask &= ~bleHandleBit(ci.getConnHandle());
     bleMtu = 23;
@@ -111,10 +112,10 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
 // ---- publishing (main loop) -----------------------------------
 
 static void bleBuildStatus(String& out) {
-  char b[320];
+  char b[360];
   snprintf(b, sizeof(b),
     "{\"v\":3,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"res\":\"%s\"}",
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"res\":\"%s\"}",
     digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
@@ -128,6 +129,8 @@ static void bleBuildStatus(String& out) {
     PHOTO_SIZE_ID[photoSizeActive],
     PHOTO_SIZE_ID[photoSizeMax()],
     digitalSeq,
+    idleSec,
+    powerState(),
     bleLastResult.c_str());
   out = b;
 }
@@ -330,6 +333,7 @@ static ActionResult bleApplyPresets(const uint8_t* d, size_t n) {
 static ActionResult bleRunCommand(const String& c) {
   LOG.printf("BLE command: %s\n", c.c_str());
   if (c == "cap")  return actionCapture();
+  if (c == "wake") return ACT_OK;   // bleLoop already left standby; the sensor starts with the next shot
   if (c == "dev")  return actionDevelop();
   if (c == "film:next") return actionNextFilm();
   if (c.startsWith("film:"))  return actionSetFilm(c.substring(5));
@@ -338,6 +342,12 @@ static ActionResult bleRunCommand(const String& c) {
   if (c == "flash:1") return actionSetFlash(true);
   if (c == "flash:0") return actionSetFlash(false);
   if (c.startsWith("size:")) return actionSetSize(c.substring(5));
+  if (c.startsWith("idle:")) {
+    String n = c.substring(5);
+    if (n.length() == 0 || n.length() > 6) return ACT_BAD;
+    for (size_t i = 0; i < n.length(); i++) if (n[i] < '0' || n[i] > '9') return ACT_BAD;   // toInt() would turn junk into 0 = "never"
+    return actionSetIdle(n.toInt());
+  }
   if (c == "flat:1") return actionSetFlat(true);
   if (c == "flat:0") return actionSetFlat(false);
   if (c == "wifi:1") {
@@ -371,6 +381,16 @@ static ActionResult bleRunCommand(const String& c) {
 }
 
 // ---- public API -----------------------------------------------
+
+// Standby: ask every connected phone for a slow link (the radio wakes less often), and for the
+// normal one again on wake. Only a request: the phone has the last word. Units: 1.25 ms / 10 ms.
+void bleSetLowPower(bool low) {
+  if (!bleServer) return;
+  for (uint16_t h : bleServer->getPeerDevices()) {
+    if (low) bleServer->updateConnParams(h, BLE_STANDBY_CONN_MIN, BLE_STANDBY_CONN_MAX, BLE_STANDBY_LATENCY, BLE_STANDBY_TIMEOUT);
+    else     bleServer->updateConnParams(h, BLE_AWAKE_CONN_MIN, BLE_AWAKE_CONN_MAX, 0, BLE_AWAKE_TIMEOUT);
+  }
+}
 
 // Open the pairing window (new phones may bond for BLE_PAIR_WINDOW_MS).
 void blePairOpen() {
@@ -445,6 +465,7 @@ void bleLoop() {
 
   BleMsg m;
   while (xQueueReceive(bleQueue, &m, 0) == pdTRUE) {
+    powerNoteActivity();
     ActionResult r;
     if (m.kind == BLE_MSG_XFER) {
       String req;

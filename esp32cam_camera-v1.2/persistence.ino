@@ -10,6 +10,7 @@ void loadAppSettings() {
   digitalFilm  = prefs.getString("dfilm", DEFAULT_FILM_ID);
   if (findFilmIndex(digitalFilm) < 0) digitalFilm = DEFAULT_FILM_ID;
   photoSizeIdx = prefs.getInt("psize", -1);   // (older test builds used "fsz"/"fcap": ignored)
+  idleSec       = prefs.getInt("isl", 10);
   digitalSeq   = prefs.getInt("dseq", 0);   // the SD scan in initSD() can only raise it
   apSsid       = prefs.getString("ssid", DEFAULT_AP_SSID);
   apPassword   = prefs.getString("pass", DEFAULT_AP_PASSWORD);
@@ -28,6 +29,7 @@ void saveAppSettings() {
   prefs.putBool("flat",    flatMode);
   prefs.putString("dfilm", digitalFilm);
   prefs.putInt("psize",   photoSizeIdx);
+  prefs.putInt("isl",     idleSec);
   prefs.putString("ssid", apSsid);
   prefs.putString("pass", apPassword);
   prefs.end();

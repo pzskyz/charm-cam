@@ -160,10 +160,14 @@ void main() {
     expect(find.textContaining('Custom preset'), findsOneWidget);
     expect(find.textContaining('contrast +2'), findsOneWidget);
 
-    await t.scrollUntilVisible(find.byKey(const Key('flat')), 200, scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(find.byKey(const Key('camera-settings')), 200, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.byKey(const Key('camera-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('flat')));
     await t.pumpAndSettle();
     expect(link.status.flat, isTrue);
+    await t.pageBack();
+    await t.pumpAndSettle();
     await t.scrollUntilVisible(find.byKey(const Key('status')), -200, scrollable: find.byType(Scrollable).first);
     expect(find.textContaining('Flat mode (sensor preset bypassed)'), findsOneWidget);
   });

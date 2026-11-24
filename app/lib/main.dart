@@ -34,12 +34,16 @@ Future<void> main() async {
   final catalog = CatalogRepo(HttpCatalogSource(), prefs);
   final downloads = DownloadLog(prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
-  final CameraLink link = _useMock ? MockCameraLink() : BleCameraLink();
+  final CameraLink link = _useMock ? MockCameraLink() : BleCameraLink(prefs: prefs);
   final memory = MemoryAlbum(); // mock mode: what is "saved" shows up in the Gallery tab
   final PhotoAlbum album = _useMock ? memory : AndroidPhotoAlbum();
   final sync = SyncController(
       link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs)
     ..start();
+  if (!_useMock) {
+    link.autoConnect();
+    AppLifecycleListener(onResume: link.autoConnect);
+  }
   runApp(_useMock
     ? CharmCamApp(
         looks: looks,

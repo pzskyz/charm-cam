@@ -132,6 +132,17 @@
 #define BLE_PAIR_AT_BOOT    0          // 1 = open the pairing window at every boot (development)
 #endif
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
+// Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
+// supervision timeout in 10 ms units; the timeout must exceed (1 + latency) * max interval * 2.
+#define BLE_STANDBY_CONN_MIN 80        // 100 ms
+#define BLE_STANDBY_CONN_MAX 160       // 200 ms
+#define BLE_STANDBY_LATENCY  4         // may skip 4 connection events when it has nothing to send
+#define BLE_STANDBY_TIMEOUT  600       // 6 s
+#define BLE_AWAKE_CONN_MIN   12        // 15 ms: asked for again on wake (transfers need it fast)
+#define BLE_AWAKE_CONN_MAX   24        // 30 ms
+#define BLE_AWAKE_TIMEOUT    400       // 4 s
+#define STANDBY_CPU_MHZ      80        // lowest clock that keeps the BLE controller running
+#define STANDBY_LOOP_DELAY_MS 20       // main loop pace in standby
 
 // 1 = text log on UART0 TX (GPIO1) at 115200 baud, 0 = silent (see log.h)
 #ifndef DEBUG_LOG

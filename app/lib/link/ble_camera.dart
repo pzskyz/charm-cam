@@ -2,15 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../protocol.dart';
 import '../transfer/photo_source.dart';
 import 'camera_link.dart';
 import 'xfer.dart';
 
 /// Real transport: talks to the camera over BLE as described in
-/// docs/ble-protocol.md. NOT yet tested against hardware.
+/// docs/ble-protocol.md.
 class BleCameraLink extends CameraLink {
-  BleCameraLink({FlutterReactiveBle? ble}) : _ble = ble ?? FlutterReactiveBle();
+  BleCameraLink({FlutterReactiveBle? ble, SharedPreferences? prefs})
+      : _ble = ble ?? FlutterReactiveBle(),
+        _prefs = prefs;
+
+  static const _kLast = 'ble.last';
+  final SharedPreferences? _prefs;
 
   final FlutterReactiveBle _ble;
   final _service = Uuid.parse(serviceUuid);
@@ -30,6 +36,12 @@ class BleCameraLink extends CameraLink {
   @override
   String? lastError;
 
+  Timer? _retry;
+  int _retries = 0;
+  // False once the OS told us the link is gone. Cancelling a characteristic subscription after that
+  // makes flutter_reactive_ble throw an UndeliverableException on the main thread and kills the app
+  // ("Disconnected ... status 8"), so [_teardown] only cancels them while the link is up.
+  bool _linkUp = false;
   bool _reconnecting = false;
   bool _userClosed = false;
   @override
@@ -66,14 +78,49 @@ class BleCameraLink extends CameraLink {
     try {
       if (!await _permissions()) throw 'Bluetooth permission denied';
       await _ble.initialize(); // required before the first scan
-      _deviceId = await _scan(); // always rescan: the camera's address may change after a reset
-      await _open();
+      await _reach();
       await _loadAll();
       _setState(LinkState.connected);
     } catch (e) {
       lastError = e.toString();
       await _teardown();
       _setState(LinkState.disconnected);
+    }
+  }
+
+  /// Opens the link to the camera. First the address that worked last time, straight
+  /// away: that also works when the camera is not advertising (it already holds a link
+  /// to this phone, e.g. the app was restarted) and saves a scan. Only if that fails,
+  /// scan (the address may have changed after a reset).
+  Future<void> _reach() async {
+    final last = _deviceId ?? _prefs?.getString(_kLast);
+    if (last != null) {
+      _deviceId = last;
+      try {
+        await _open(timeout: const Duration(seconds: 6));
+        return;
+      } catch (_) {
+        await _teardown();
+      }
+    }
+    _deviceId = await _scan();
+    await _open();
+    await _prefs?.setString(_kLast, _deviceId!);
+  }
+
+  /// Called when the app starts and whenever it comes back to the foreground: connects
+  /// again to a camera this phone has connected to before. Never pops up a pairing flow
+  /// for an unknown camera, and respects an explicit Disconnect.
+  @override
+  Future<void> autoConnect() async {
+    if (_state != LinkState.disconnected || _userClosed) return;
+    if (_prefs?.getString(_kLast) == null) return;
+    await connect();
+    if (_state == LinkState.connected) {
+      _retries = 0;
+      _retry?.cancel();
+    } else {
+      _scheduleRetry();
     }
   }
 
@@ -86,7 +133,7 @@ class BleCameraLink extends CameraLink {
     return found.id;
   }
 
-  Future<void> _open() async {
+  Future<void> _open({Duration timeout = const Duration(seconds: 15)}) async {
     final ready = Completer<void>();
     _conn = _ble
         .connectToDevice(
@@ -101,11 +148,13 @@ class BleCameraLink extends CameraLink {
                 Uuid.parse(xferUuid),
               ]
             },
-            connectionTimeout: const Duration(seconds: 15))
+            connectionTimeout: timeout)
         .listen((u) {
       if (u.connectionState == DeviceConnectionState.connected && !ready.isCompleted) {
+        _linkUp = true;
         ready.complete();
       } else if (u.connectionState == DeviceConnectionState.disconnected) {
+        _linkUp = false;
         if (!ready.isCompleted) {
           ready.completeError('Connection failed');
         } else {
@@ -113,7 +162,12 @@ class BleCameraLink extends CameraLink {
         }
       }
     }, onError: (Object e) {
-      if (!ready.isCompleted) ready.completeError(e);
+      if (!ready.isCompleted) {
+        ready.completeError(e);
+      } else {
+        _linkUp = false; // e.g. "status 8": the link is gone; reconnect like for a plain disconnect
+        _onLost();
+      }
     });
     await ready.future;
     // Android caches the GATT table per device; after a firmware update that adds
@@ -176,12 +230,11 @@ class BleCameraLink extends CameraLink {
     await _teardown();
     _setState(LinkState.connecting);
     Object? lastCause;
-    for (final wait in const [1, 3, 6, 12]) {
+    for (final wait in const [1, 2, 4, 8, 15, 30]) {
       await Future<void>.delayed(Duration(seconds: wait));
       if (_userClosed) break;
       try {
-        _deviceId = await _scan();
-        await _open();
+        await _reach();
         await _loadAll();
         _reconnecting = false;
         _setState(LinkState.connected);
@@ -194,13 +247,26 @@ class BleCameraLink extends CameraLink {
     _reconnecting = false;
     lastError = 'Connection to the camera was lost${lastCause == null ? '' : ' ($lastCause)'}';
     _setState(LinkState.disconnected);
+    _scheduleRetry();
+  }
+
+  /// The camera may be switched off or out of range: keep looking
+  /// now and then for a few minutes, so it comes back without a tap. Resume / Connect cover the rest.
+  void _scheduleRetry() {
+    _retry?.cancel();
+    if (_userClosed || _retries >= 8) return;
+    _retries++;
+    _retry = Timer(const Duration(seconds: 45), autoConnect);
   }
 
   Future<void> _teardown() async {
-    await _notify?.cancel();
+    if (_linkUp) {
+      await _notify?.cancel();
+      await _xferSub?.cancel();
+    } // else: the native side already ended them; their onError handlers swallow the error
     _notify = null;
-    await _xferSub?.cancel();
     _xferSub = null;
+    _linkUp = false;
     await _conn?.cancel(); // cancelling the connect stream disconnects
     _conn = null;
   }
@@ -208,6 +274,7 @@ class BleCameraLink extends CameraLink {
   @override
   Future<void> disconnect() async {
     _userClosed = true;
+    _retry?.cancel();
     await _teardown();
     _setState(LinkState.disconnected);
   }

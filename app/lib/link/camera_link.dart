@@ -26,6 +26,9 @@ abstract class CameraLink extends ChangeNotifier {
   String? get lastError => null;
 
   Future<void> connect();
+
+  /// Reconnect to the camera used before, if any (app start / back to foreground).
+  Future<void> autoConnect() async {}
   Future<void> disconnect();
 
   /// Writes a text command (`cap`, `film:kodak`, …). The outcome shows up in

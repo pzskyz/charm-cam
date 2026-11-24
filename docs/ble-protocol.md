@@ -54,6 +54,8 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `film` | loaded film id (digital mode: the look picked with `film:<id>`, default `natural`; analog with no roll: empty) |
 | `mode` | `analog` or `digital` |
 | `flat` | Flat mode on/off |
+| `pw` | power state: 0 awake, 1 awake with the sensor still off (it starts with the next shot), 2 standby (sensor off, CPU slowed, SD unmounted, slow BLE link; still connected) |
+| `ids` | standby after this many idle seconds, 0 = never (absent on older firmware) |
 | `sz`, `szm` | photo size now / largest this board can hold (`qvga`, `vga`, `svga`, `xga`, `sxga`, `uxga`); a board without PSRAM stops at `svga` |
 | `ds` | number of the newest digital photo (`digital_<ds>.jpg`); changes with every digital shot |
 | `fr`, `tot` | frames taken / roll size (digital: photo count / 0) |
@@ -72,8 +74,10 @@ characteristic. Always read Status once after connecting.
 | Command | Effect |
 |---|---|
 | `cap` | take a photo (same rules as the shutter button) |
+| `wake` | leave standby / sensor-off now (any command also leaves standby) |
 | `dev` | develop the roll and load a fresh roll of the same film |
 | `flat:1` / `flat:0` | Flat mode: the sensor sends a soft neutral image (contrast -1, saturation -1, no effect, auto WB, default gain) whatever the film; the phone applies the look. Persisted. Status `"flat"` |
+| `idle:<s>` | standby after this many idle seconds, 0 = never (0..3600, digits only, else `bad`). Standby: the OV2640 is powered down, the CPU runs at 80 MHz, the SD card is unmounted (boards with PSRAM) and the camera asks the phone for a slow connection (100–200 ms interval, latency 4). The link stays up: any command, a new connection or a button wakes the camera at once (fast connection asked for again, card mounted again); the sensor starts with the next shot (~0.4 s, drops 5 frames). There is no deep sleep (it would drop the link; use the power switch). Nothing goes idle while Wi-Fi is on, a transfer runs or the pairing window is open. Persisted. Status `ids` |
 | `size:<id>` | photo size (`qvga` 320x240 … `uxga` 1600x1200); the board saves it and restarts (about 8 s; reconnect) so the camera starts with the whole heap; `bad` above `szm`. Persisted |
 | `film:<id>` / `film:next` | analog: load a new roll, `blocked` while a roll is in progress; digital: pick the look for the next photos (saved) |
 | `mode:analog` / `mode:digital` | switch mode |
