@@ -67,6 +67,13 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               if (tab == 0 && link.state == LinkState.connected)
                 IconButton(
+                  key: const Key('find'),
+                  tooltip: 'Find the camera (blinks its flash)',
+                  icon: const Icon(Icons.flashlight_on_outlined),
+                  onPressed: () => link.command('find'),
+                ),
+              if (tab == 0 && link.state == LinkState.connected)
+                IconButton(
                   key: const Key('disconnect'),
                   tooltip: 'Disconnect',
                   icon: const Icon(Icons.bluetooth_disabled),

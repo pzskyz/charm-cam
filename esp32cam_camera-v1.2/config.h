@@ -131,6 +131,10 @@
 #ifndef BLE_PAIR_AT_BOOT
 #define BLE_PAIR_AT_BOOT    0          // 1 = open the pairing window at every boot (development)
 #endif
+// Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
+// should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
+#define FW_VERSION "1.3.0"
+
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
 // Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
 // supervision timeout in 10 ms units; the timeout must exceed (1 + latency) * max interval * 2.

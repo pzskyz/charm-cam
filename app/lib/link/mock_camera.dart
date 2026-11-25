@@ -143,6 +143,9 @@ class MockCameraLink extends CameraLink {
           _set(_status.copyWith(intervalCount: r == CmdResult.ok ? done : _status.intervalCount, intervalSec: stop ? 0 : null, res: r));
         });
         return CmdResult.ok;
+      case 'find':
+      case 'find:0':
+        return CmdResult.ok;
       case 'wake':
         _status = s.copyWith(power: 0);
         return CmdResult.ok;

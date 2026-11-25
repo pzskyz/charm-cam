@@ -112,10 +112,10 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
 // ---- publishing (main loop) -----------------------------------
 
 static void bleBuildStatus(String& out) {
-  char b[480];
+  char b[512];
   snprintf(b, sizeof(b),
     "{\"v\":3,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"tmr\":%d,\"iv\":%d,\"ivc\":%d,\"ivn\":%d,\"res\":\"%s\"}",
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"tmr\":%d,\"iv\":%d,\"ivc\":%d,\"ivn\":%d,\"fw\":\"%s\",\"res\":\"%s\"}",
     digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
@@ -138,6 +138,7 @@ static void bleBuildStatus(String& out) {
     intervalSec,
     intervalCount,
     intervalTotal,
+    FW_VERSION,
     bleLastResult.c_str());
   out = b;
 }
@@ -343,6 +344,8 @@ static ActionResult bleRunCommand(const String& c) {
   if (c == "wake") return ACT_OK;
   if (c.startsWith("time:")) return actionSetClock(c.substring(5));
   if (c.startsWith("timer:")) return actionSetTimer(c.substring(6));
+  if (c == "find") return actionFind(true);
+  if (c == "find:0") return actionFind(false);
   if (c.startsWith("interval:")) return actionSetInterval(c.substring(9));   // bleLoop already left standby; the sensor starts with the next shot
   if (c == "dev")  return actionDevelop();
   if (c == "film:next") return actionNextFilm();

@@ -141,6 +141,8 @@ void timerLoop();
 void timerCancel();
 bool timerActive();
 int  timerSecondsLeft();
+ActionResult actionFind(bool on);
+bool findActive();
 extern int intervalSec, intervalCount, intervalTotal;
 
 // power.ino

@@ -89,7 +89,7 @@ static bool xferRunning() {
 }
 
 static bool powerBusy() {
-  if (wifiOn || timerActive()) return true;   // the self-timer blinks and shoots on time
+  if (wifiOn || timerActive() || findActive()) return true;   // blinking needs the loop on time
 #if FEATURE_BLE
   if (pairingWindowOpen() || xf.active) return true;
 #endif
