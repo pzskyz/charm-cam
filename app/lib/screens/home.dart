@@ -380,7 +380,7 @@ class _SyncTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([sync, if (sync.stamp != null) sync.stamp!]),
+        listenable: Listenable.merge([sync, if (sync.stamp != null) sync.stamp!, if (sync.geotag != null) sync.geotag!]),
         builder: (_, _) => Column(children: [
           SwitchListTile(
             key: const Key('autosync'),
@@ -398,6 +398,20 @@ class _SyncTile extends StatelessWidget {
               subtitle: const Text("Print the shot date ('26 11 25) on photos saved to the phone"),
               value: sync.stamp!.on,
               onChanged: (v) => sync.stamp!.on = v,
+            ),
+          if (sync.geotag != null)
+            SwitchListTile(
+              key: const Key('geotag'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Geotag'),
+              subtitle: const Text("Add the phone's location to photos saved right after they were taken"),
+              value: sync.geotag!.on,
+              onChanged: (v) async {
+                final now = await sync.geotag!.set(v);
+                if (v && !now && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Location permission refused: no geotags')));
+                }
+              },
             ),
         ]),
       );

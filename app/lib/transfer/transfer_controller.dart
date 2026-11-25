@@ -4,6 +4,7 @@ import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
 import 'download_log.dart';
+import 'geotag.dart';
 import 'photo_saver.dart';
 import 'photo_source.dart';
 import 'wifi_joiner.dart';
@@ -21,7 +22,11 @@ class TransferController extends ChangeNotifier {
     this.lookOf,
     this.downloaded,
     this.stamp,
+    this.geotag,
   });
+
+  /// Add the phone's position to photos taken just now (null: no such option).
+  final GeotagPref? geotag;
 
   /// Print the capture date on the saved photos (null: no such option).
   final DateStampPref? stamp;
@@ -161,6 +166,7 @@ class TransferController extends ChangeNotifier {
               if (look != null) developed++;
             }
           }
+          if (geotag != null) out = await geotag!.apply(out);
           await saver.save(out, p.dir.isEmpty ? base : '${p.dir}_$base');
           await downloaded?.add(p, p.size ?? bytes.length);
         } catch (e) {

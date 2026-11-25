@@ -11,7 +11,7 @@ Power work is finished; its notes are in [power.md](power.md).
 | 4 | **Self-timer and interval (timelapse)**: `timer:<s>` (2–60 s, red LED counts, shutter press cancels) and `interval:<s>,<n>` (5 s–1 h, n photos or until stopped); counted on the camera, standby between shots, stops on a failed photo. App: Self-timer (3 / 10 s) and Interval chips on the Camera tab, countdown / progress line with Cancel / Stop. | done (2026-11-25) |
 | 5 | Viewfinder preview over BLE (QVGA, ~3–5 fps estimated). Costs awake power while open. | later, if wanted |
 | 6 | **Firmware update from the app.** The firmware reports `fw` (FW_VERSION in config.h); `tools/bundle_firmware.sh` puts the build into the app; Camera settings offers Update when the bundled one is newer: hotspot → join → POST /update → reboot → BLE back with the new version. | done (2026-11-25) |
-| 7 | Geotag from the phone at capture / sync time (opt-in). | later |
+| 7 | **Geotag** (opt-in, off by default): photos saved within 30 min of being taken get the phone's position (GPS IFD), without re-encoding. LocationManager via MainActivity.kt (no Play services). Switch on the Camera tab; asks for the location permission. | done (2026-11-25) |
 | 8 | Analog extras: roll notes, "wait to develop" delay, double exposure on the phone. | later |
 | 9 | Battery % (needs an ADC pin or a fuel gauge, see power.md). | hardware |
 | 10 | **Find my camera**: `find` → 8 s of short double flash pulses + red blink; flashlight button in the app bar. | done (2026-11-25) |

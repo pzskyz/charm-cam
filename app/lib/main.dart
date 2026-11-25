@@ -14,6 +14,7 @@ import 'develop/export_history.dart';
 import 'presets/preset_store.dart';
 import 'store/catalog.dart';
 import 'transfer/download_log.dart';
+import 'transfer/geotag.dart';
 import 'transfer/photo_album.dart';
 import 'transfer/sync_controller.dart';
 import 'screens/home.dart';
@@ -35,12 +36,13 @@ Future<void> main() async {
   final catalog = CatalogRepo(HttpCatalogSource(), prefs);
   final downloads = DownloadLog(prefs);
   final stamp = DateStampPref(prefs);
+  final geotag = GeotagPref(AndroidLocation(), prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
   final CameraLink link = _useMock ? MockCameraLink() : BleCameraLink(prefs: prefs);
   final memory = MemoryAlbum(); // mock mode: what is "saved" shows up in the Gallery tab
   final PhotoAlbum album = _useMock ? memory : AndroidPhotoAlbum();
   final sync = SyncController(
-      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp)
+      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp, geotag: _useMock ? null : geotag)
     ..start();
   if (!_useMock) {
     link.autoConnect();
@@ -67,7 +69,7 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp),
+            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp, geotag: geotag),
       ));
 }
 

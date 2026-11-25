@@ -13,6 +13,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.net.wifi.WifiNetworkSpecifier
+import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
@@ -54,6 +56,14 @@ class MainActivity : FlutterActivity() {
                         thumb(call.argument<String>("uri") ?: "", call.argument<Int>("px") ?: 256)
                     }
                     "copy" -> background(result) { copyToCache(call.argument<String>("uri") ?: "") }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/location")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "permit" -> requestLocationPermission(result)
+                    "current" -> currentLocation(result)
                     else -> result.notImplemented()
                 }
             }
@@ -174,6 +184,58 @@ class MainActivity : FlutterActivity() {
         if (code == 4711) {
             permResult?.success(res.isNotEmpty() && res.all { it == PackageManager.PERMISSION_GRANTED })
             permResult = null
+        }
+        if (code == 4713) {
+            // Approximate is enough for a geotag: accept either.
+            locResult?.success(res.any { it == PackageManager.PERMISSION_GRANTED })
+            locResult = null
+        }
+    }
+
+    // ---- Location for geotags (LocationManager: no Play services) ----
+    private var locResult: MethodChannel.Result? = null
+    private val locPerms = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    private fun hasLocation() = locPerms.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun requestLocationPermission(result: MethodChannel.Result) {
+        if (hasLocation()) { result.success(true); return }
+        locResult?.success(false)
+        locResult = result
+        requestPermissions(locPerms, 4713)
+    }
+
+    private fun fixMap(l: Location): Map<String, Any?> = mapOf(
+        "lat" to l.latitude, "lon" to l.longitude,
+        "alt" to (if (l.hasAltitude()) l.altitude else null), "time" to l.time
+    )
+
+    /** The newest known position; asks for a fresh one (10 s max) when that is over 2 minutes old. */
+    @Suppress("MissingPermission")
+    private fun currentLocation(result: MethodChannel.Result) {
+        if (!hasLocation()) { result.success(null); return }
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val providers = lm.getProviders(true)
+        val last = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        val fresh = last != null && System.currentTimeMillis() - last.time < 120_000
+        if (fresh || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.success(last?.let { fixMap(it) })
+            return
+        }
+        val provider = when {
+            providers.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            providers.contains(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> null
+        }
+        if (provider == null) { result.success(last?.let { fixMap(it) }); return }
+        var replied = false
+        val signal = android.os.CancellationSignal()
+        val timeout = android.os.Handler(mainLooper)
+        timeout.postDelayed({
+            if (!replied) { replied = true; signal.cancel(); result.success(last?.let { fixMap(it) }) }
+        }, 10_000)
+        lm.getCurrentLocation(provider, signal, mainExecutor) { l ->
+            if (!replied) { replied = true; result.success((l ?: last)?.let { fixMap(it) }) }
         }
     }
 
