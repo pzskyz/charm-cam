@@ -1,13 +1,22 @@
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
+import 'date_stamp.dart';
 import 'film_engine.dart';
 import 'film_look.dart';
 import 'geometry.dart';
 
 /// Applies [look] to a camera JPEG (honours the EXIF rotation and bakes it in)
 /// and returns a new JPEG. Returns null when the bytes are not a decodable JPEG.
-Uint8List? developJpegSync(Uint8List jpeg, FilmLook look,
-    {int quality = 92, int seed = 7, int maxSide = 4096, double strength = 1.0, Geometry geometry = Geometry.identity}) {
+/// [look] null: no film look, only the date stamp; then null also when there is nothing to stamp
+/// (no capture date), so the caller keeps the original bytes instead of a re-encode.
+/// [dateStamp]: print the capture date (EXIF) in the corner; photos without one are left unstamped.
+Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
+    {int quality = 92,
+    int seed = 7,
+    int maxSide = 4096,
+    double strength = 1.0,
+    Geometry geometry = Geometry.identity,
+    bool dateStamp = false}) {
   final img.Image? decoded;
   try {
     decoded = img.decodeImage(jpeg);
@@ -15,6 +24,8 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook look,
     return null;
   }
   if (decoded == null) return null;
+  final when = dateStamp ? captureDate(decoded.exif) : null;
+  if (look == null && when == null) return null;
   var upright = geometry.apply(img.bakeOrientation(decoded));
   if (upright.width > maxSide || upright.height > maxSide) {
     upright = upright.width >= upright.height
@@ -23,7 +34,8 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook look,
   }
   upright = upright.convert(numChannels: 4);
   final px = Uint8List.fromList(upright.toUint8List());
-  applyFilmLook(px, upright.width, upright.height, look, seed: seed, strength: strength);
+  if (look != null) applyFilmLook(px, upright.width, upright.height, look, seed: seed, strength: strength);
+  if (when != null) drawDateStamp(px, upright.width, upright.height, when);
   final out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4)
     ..exif = captureDateExif(decoded.exif);
   return Uint8List.fromList(img.encodeJpg(out, quality: quality));
@@ -45,17 +57,18 @@ img.ExifData captureDateExif(img.ExifData src) {
 }
 
 class _Job {
-  _Job(this.jpeg, this.look, this.seed);
+  _Job(this.jpeg, this.look, this.seed, this.dateStamp);
   final Uint8List jpeg;
-  final FilmLook look;
+  final FilmLook? look;
   final int seed;
+  final bool dateStamp;
 }
 
-Uint8List? _run(_Job j) => developJpegSync(j.jpeg, j.look, seed: j.seed);
+Uint8List? _run(_Job j) => developJpegSync(j.jpeg, j.look, seed: j.seed, dateStamp: j.dateStamp);
 
 /// Same as [developJpegSync] but off the UI thread.
-Future<Uint8List?> developJpeg(Uint8List jpeg, FilmLook look, {int seed = 7}) =>
-    compute(_run, _Job(jpeg, look, seed));
+Future<Uint8List?> developJpeg(Uint8List jpeg, FilmLook? look, {int seed = 7, bool dateStamp = false}) =>
+    compute(_run, _Job(jpeg, look, seed, dateStamp));
 
 /// A photo decoded, upright and scaled down, ready for on-screen previews.
 class PreviewImage {
@@ -101,10 +114,10 @@ Map<String, Uint8List> _thumbsSync(({Uint8List rgba, int w, int h, Map<String, F
 Future<Map<String, Uint8List>> renderThumbs(PreviewImage small, Map<String, FilmLook> looks) =>
     compute(_thumbsSync, (rgba: small.rgba, w: small.width, h: small.height, looks: looks));
 
-Uint8List? _developSync(({Uint8List bytes, FilmLook look, double strength, Geometry geometry}) a) =>
-    developJpegSync(a.bytes, a.look, strength: a.strength, geometry: a.geometry);
+Uint8List? _developSync(({Uint8List bytes, FilmLook look, double strength, Geometry geometry, bool dateStamp}) a) =>
+    developJpegSync(a.bytes, a.look, strength: a.strength, geometry: a.geometry, dateStamp: a.dateStamp);
 
 /// Full-size export of any photo, off the UI thread. Null if it cannot be decoded.
 Future<Uint8List?> developImage(Uint8List bytes, FilmLook look,
-        {double strength = 1.0, Geometry geometry = Geometry.identity}) =>
-    compute(_developSync, (bytes: bytes, look: look, strength: strength, geometry: geometry));
+        {double strength = 1.0, Geometry geometry = Geometry.identity, bool dateStamp = false}) =>
+    compute(_developSync, (bytes: bytes, look: look, strength: strength, geometry: geometry, dateStamp: dateStamp));

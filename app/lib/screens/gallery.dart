@@ -203,6 +203,19 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 6),
           LinearProgressIndicator(value: s.progress),
         ],
+        if (s?.stamp != null)
+          ListenableBuilder(
+            listenable: s!.stamp!,
+            builder: (context, _) => SwitchListTile(
+              key: const Key('date-stamp'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Date stamp'),
+              subtitle: const Text("Print the shot date ('26 11 25) on photos saved from the camera"),
+              value: s.stamp!.on,
+              onChanged: (v) => s.stamp!.on = v,
+            ),
+          ),
         if (older.isNotEmpty && connected)
           Align(
             alignment: Alignment.centerLeft,

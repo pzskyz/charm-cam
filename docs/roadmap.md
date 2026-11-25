@@ -6,7 +6,7 @@ Power work is finished; its notes are in [power.md](power.md).
 | # | Feature | Status |
 |---|---|---|
 | 1 | **Clock from the phone + capture date in EXIF.** App sends `time:<unix>,<offset>` on connect; firmware writes DateTime / DateTimeOriginal / OffsetTimeOriginal; developing on the phone keeps the date so the gallery sorts right. | done (2026-11-25) |
-| 2 | **Retro date stamp** (orange 7-segment date in the corner, '90s film-camera style), drawn on the phone when developing / syncing, on/off per preset or globally. Needs #1. | next |
+| 2 | **Retro date stamp** (orange 7-segment `'26 11 25` in the corner, '90s film-camera style), drawn on the phone on photos saved from the camera (auto-sync and Wi-Fi download). Switch in the Gallery tab, off by default. Photos without a capture date are left unstamped. Not yet in the photo editor (Develop tab). | done (2026-11-25) |
 | 3 | **SD card space in the status** (free MB, photos left at the current size), warning when nearly full; capture fails today without saying why. | planned |
 | 4 | **Self-timer and interval (timelapse)** from the app; the camera counts (status LED blinks), so the phone can sleep; standby between shots. | planned |
 | 5 | Viewfinder preview over BLE (QVGA, ~3–5 fps estimated). Costs awake power while open. | later, if wanted |

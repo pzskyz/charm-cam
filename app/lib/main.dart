@@ -6,6 +6,7 @@ import 'link/camera_link.dart';
 import 'link/mock_camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'develop/photo_picker.dart';
+import 'look/date_stamp.dart';
 import 'look/look_store.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
@@ -33,12 +34,13 @@ Future<void> main() async {
   final docs = await getApplicationDocumentsDirectory();
   final catalog = CatalogRepo(HttpCatalogSource(), prefs);
   final downloads = DownloadLog(prefs);
+  final stamp = DateStampPref(prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
   final CameraLink link = _useMock ? MockCameraLink() : BleCameraLink(prefs: prefs);
   final memory = MemoryAlbum(); // mock mode: what is "saved" shows up in the Gallery tab
   final PhotoAlbum album = _useMock ? memory : AndroidPhotoAlbum();
   final sync = SyncController(
-      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs)
+      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp)
     ..start();
   if (!_useMock) {
     link.autoConnect();
@@ -54,7 +56,7 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf),
+            link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp),
       )
     : CharmCamApp(
         looks: looks,
@@ -65,7 +67,7 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads),
+            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp),
       ));
 }
 

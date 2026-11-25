@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../link/camera_link.dart';
+import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
 import 'download_log.dart';
@@ -19,7 +20,11 @@ class TransferController extends ChangeNotifier {
     required this.sourceFactory,
     this.lookOf,
     this.downloaded,
+    this.stamp,
   });
+
+  /// Print the capture date on the saved photos (null: no such option).
+  final DateStampPref? stamp;
 
   /// Which photos are already on the phone (optional).
   final DownloadLog? downloaded;
@@ -146,12 +151,14 @@ class TransferController extends ChangeNotifier {
           final base = p.name.replaceAll(RegExp(r'\.jpe?g$', caseSensitive: false), '');
           var out = bytes;
           final film = _filmOf(p.dir);
-          if (develop && lookOf != null && film != null) {
-            // An undecodable photo is saved as it came, never lost.
-            final d = await developJpeg(bytes, lookOf!(film));
+          final look = develop && lookOf != null && film != null ? lookOf!(film) : null;
+          final dated = stamp?.on ?? false;
+          if (look != null || dated) {
+            // An undecodable photo (or one with nothing to do) is saved as it came, never lost.
+            final d = await developJpeg(bytes, look, dateStamp: dated);
             if (d != null) {
               out = d;
-              developed++;
+              if (look != null) developed++;
             }
           }
           await saver.save(out, p.dir.isEmpty ? base : '${p.dir}_$base');

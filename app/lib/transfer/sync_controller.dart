@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../link/camera_link.dart';
+import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
 import 'download_log.dart';
@@ -21,6 +22,7 @@ class SyncController extends ChangeNotifier {
     required this.log,
     this.lookOf,
     this.prefs,
+    this.stamp,
     this.retryDelay = const Duration(seconds: 2),
   }) : enabled = prefs?.getBool(_kOn) ?? true;
 
@@ -33,6 +35,9 @@ class SyncController extends ChangeNotifier {
   final FilmLook Function(String film)? lookOf;
   final SharedPreferences? prefs;
   final Duration retryDelay;
+
+  /// Print the capture date on synced photos (null: no such option).
+  final DateStampPref? stamp;
 
   bool enabled;
 
@@ -242,9 +247,11 @@ class SyncController extends ChangeNotifier {
       _notify();
     });
     Uint8List out = bytes;
-    if (develop && film != null && lookOf != null) {
-      // An undecodable photo is saved as it came, never lost.
-      out = await developJpeg(bytes, lookOf!(film)) ?? bytes;
+    final look = develop && film != null && lookOf != null ? lookOf!(film) : null;
+    final dated = stamp?.on ?? false;
+    if (look != null || dated) {
+      // An undecodable photo (or one with nothing to do) is saved as it came, never lost.
+      out = await developJpeg(bytes, look, dateStamp: dated) ?? bytes;
     }
     final base = p.name.replaceAll(RegExp(r'\.jpe?g$', caseSensitive: false), '');
     await saver.save(out, base);
