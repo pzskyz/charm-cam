@@ -134,6 +134,15 @@ void prepareForRestart();
 ActionResult actionSetClock(const String& arg);
 bool clockStamp(char* dt, char* off);
 
+// timer.ino
+ActionResult actionSetTimer(const String& arg);
+ActionResult actionSetInterval(const String& arg);
+void timerLoop();
+void timerCancel();
+bool timerActive();
+int  timerSecondsLeft();
+extern int intervalSec, intervalCount, intervalTotal;
+
 // power.ino
 void powerNoteActivity();
 void powerLoop();
@@ -279,5 +288,6 @@ void loop() {
 #endif
   pollControls();
   sdSpaceLoop();
+  timerLoop();
   powerLoop();
 }

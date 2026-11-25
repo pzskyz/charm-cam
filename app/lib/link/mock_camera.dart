@@ -31,6 +31,8 @@ class MockCameraLink extends CameraLink {
   /// Tests: pretend the camera reported [s].
   void debugSetStatus(CamStatus s) => _set(s);
 
+  Timer? _selfTimer, _intervalTimer;
+
   void _set(CamStatus s) {
     _status = s;
     notifyListeners();
@@ -48,6 +50,8 @@ class MockCameraLink extends CameraLink {
   @override
   Future<void> disconnect() async {
     _wifiTimer?.cancel();
+    _selfTimer?.cancel();
+    _intervalTimer?.cancel();
     _state = LinkState.disconnected;
     notifyListeners();
   }
@@ -103,6 +107,42 @@ class MockCameraLink extends CameraLink {
         return CmdResult.ok;
       case final c when c.startsWith('time:'):
         return RegExp(r'^time:\d{10,},-?\d{1,4}$').hasMatch(c) ? CmdResult.ok : CmdResult.bad;
+      case final c when c.startsWith('timer:'):
+        final n = int.tryParse(c.substring(6));
+        if (n == null || (n != 0 && (n < 2 || n > 60))) return CmdResult.bad;
+        _selfTimer?.cancel();
+        if (n == 0) {
+          _status = s.copyWith(timerLeft: 0);
+          return CmdResult.ok;
+        }
+        _status = s.copyWith(timerLeft: n);
+        _selfTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+          final left = _status.timerLeft - 1;
+          if (left > 0) return _set(_status.copyWith(timerLeft: left));
+          t.cancel();
+          _status = _status.copyWith(timerLeft: 0);
+          final r = _run('cap');   // before reading _status: the capture changes it
+          _set(_status.copyWith(res: r));
+        });
+        return CmdResult.ok;
+      case final c when c.startsWith('interval:'):
+        _intervalTimer?.cancel();
+        if (c == 'interval:0') {
+          _status = s.copyWith(intervalSec: 0);
+          return CmdResult.ok;
+        }
+        final m = RegExp(r'^interval:(\d{1,4}),(\d{1,4})$').firstMatch(c);
+        final every = int.tryParse(m?.group(1) ?? ''), total = int.tryParse(m?.group(2) ?? '');
+        if (every == null || total == null || every < 5 || every > 3600) return CmdResult.bad;
+        _status = s.copyWith(intervalSec: every, intervalCount: 0, intervalTotal: total);
+        _intervalTimer = Timer.periodic(Duration(seconds: every), (t) {
+          final r = _run('cap');
+          final done = _status.intervalCount + 1;
+          final stop = r != CmdResult.ok || (_status.intervalTotal > 0 && done >= _status.intervalTotal);
+          if (stop) t.cancel();
+          _set(_status.copyWith(intervalCount: r == CmdResult.ok ? done : _status.intervalCount, intervalSec: stop ? 0 : null, res: r));
+        });
+        return CmdResult.ok;
       case 'wake':
         _status = s.copyWith(power: 0);
         return CmdResult.ok;

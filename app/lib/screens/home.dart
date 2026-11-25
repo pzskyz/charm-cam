@@ -202,6 +202,7 @@ class _Connected extends StatelessWidget {
           onPressed: s.digital ? null : () => link.command('dev'),
         ),
       ]),
+      _TimerTile(link: link, s: s),
       const SizedBox(height: 8),
       SwitchListTile(
         key: const Key('mode'),
@@ -261,6 +262,111 @@ class _Connected extends StatelessWidget {
 
 /// Photo size chips, up to the largest the camera can hold (a board without PSRAM stops at 800x600).
 /// Auto-sync switch + what it is doing right now.
+/// Self-timer and interval: buttons when idle, a countdown / progress line with a stop button while running.
+/// The camera does the counting, so it keeps going with the phone asleep or out of range.
+class _TimerTile extends StatelessWidget {
+  const _TimerTile({required this.link, required this.s});
+  final CameraLink link;
+  final CamStatus s;
+
+  static String every(int sec) => sec < 60 ? '$sec s' : sec % 60 == 0 ? '${sec ~/ 60} min' : '${sec ~/ 60} min ${sec % 60} s';
+
+  @override
+  Widget build(BuildContext context) {
+    if (s.timerLeft > 0) {
+      return ListTile(
+        key: const Key('timer-running'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.timer),
+        title: Text('Self-timer: ${s.timerLeft} s'),
+        subtitle: const Text('Or press the shutter on the camera to cancel'),
+        trailing: TextButton(key: const Key('timer-cancel'), onPressed: () => link.command('timer:0'), child: const Text('Cancel')),
+      );
+    }
+    if (s.intervalSec > 0) {
+      final of = s.intervalTotal > 0 ? '${s.intervalCount} / ${s.intervalTotal}' : '${s.intervalCount} so far';
+      return ListTile(
+        key: const Key('interval-running'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.timelapse),
+        title: Text('Interval: every ${every(s.intervalSec)}'),
+        subtitle: Text('$of photos · runs on the camera, the phone may sleep'),
+        trailing: TextButton(key: const Key('interval-stop'), onPressed: () => link.command('interval:0'), child: const Text('Stop')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        PopupMenuButton<int>(
+          key: const Key('timer'),
+          tooltip: 'Self-timer',
+          onSelected: (sec) => link.command('timer:$sec'),
+          itemBuilder: (_) => [
+            for (final sec in const [3, 10]) PopupMenuItem(key: Key('timer-$sec'), value: sec, child: Text('$sec s')),
+          ],
+          child: const Chip(avatar: Icon(Icons.timer_outlined, size: 18), label: Text('Self-timer')),
+        ),
+        const SizedBox(width: 8),
+        ActionChip(
+          key: const Key('interval'),
+          avatar: const Icon(Icons.timelapse, size: 18),
+          label: const Text('Interval'),
+          onPressed: () => showModalBottomSheet<void>(context: context, builder: (_) => _IntervalSheet(link: link)),
+        ),
+      ]),
+    );
+  }
+}
+
+class _IntervalSheet extends StatefulWidget {
+  const _IntervalSheet({required this.link});
+  final CameraLink link;
+  @override
+  State<_IntervalSheet> createState() => _IntervalSheetState();
+}
+
+class _IntervalSheetState extends State<_IntervalSheet> {
+  static const _every = [5, 10, 30, 60, 300, 600];
+  static const _count = [10, 36, 100, 0];
+  int every = 30, count = 36;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Interval shooting', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            const Text('One photo every'),
+            Wrap(spacing: 8, children: [
+              for (final e in _every)
+                ChoiceChip(key: Key('every-$e'), label: Text(_TimerTile.every(e)), selected: every == e, onSelected: (_) => setState(() => every = e)),
+            ]),
+            const SizedBox(height: 8),
+            const Text('How many'),
+            Wrap(spacing: 8, children: [
+              for (final c in _count)
+                ChoiceChip(key: Key('count-$c'), label: Text(c == 0 ? 'Until stopped' : '$c'), selected: count == c, onSelected: (_) => setState(() => count = c)),
+            ]),
+            const SizedBox(height: 8),
+            Text('The camera counts by itself and rests in standby between photos.', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                key: const Key('interval-start'),
+                onPressed: () {
+                  widget.link.command('interval:$every,$count');
+                  Navigator.of(context).pop();
+                },
+                child: const Text('Start'),
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
 class _SyncTile extends StatelessWidget {
   const _SyncTile({required this.sync});
   final SyncController sync;

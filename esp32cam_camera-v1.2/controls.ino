@@ -120,6 +120,7 @@ ActionResult actionSetFlat(bool on) {
 //           digital -> capture (a long press still takes a photo)
 
 static void shutterShort() {
+  if (timerActive()) { timerCancel(); return; }   // a press during the self-timer count cancels it
   LOG.println("Shutter pressed!");
   actionCapture();
 }

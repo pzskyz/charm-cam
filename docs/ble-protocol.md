@@ -77,6 +77,8 @@ characteristic. Always read Status once after connecting.
 |---|---|
 | `cap` | take a photo (same rules as the shutter button) |
 | `wake` | leave standby / sensor-off now (any command also leaves standby) |
+| `timer:<s>` | self-timer: one photo after s seconds (2..60); `timer:0` cancels. The red LED blinks each second, fast for the last 2 s; a shutter press during the count cancels it. `blocked` when no photo could be taken (analog: no film / roll full). Status `tmr` = seconds left |
+| `interval:<s>,<n>` / `interval:0` | interval shooting: one photo every s seconds (5..3600), n photos (0..9999, 0 = until stopped), the first one s seconds after the command; `interval:0` stops. The camera counts by itself (the phone may sleep or leave) and goes to standby between photos as usual. Stops by itself when a photo fails (roll full, SD full, no card). Status `iv` (0 = off), `ivc` taken, `ivn` planned |
 | `time:<unix>,<offset>` | wall clock from the phone: Unix seconds and the UTC offset in minutes (`time:1764079389,420`). The app sends it on every connect. Photos taken after it carry `DateTime`, `DateTimeOriginal` and `OffsetTimeOriginal` in their EXIF; after a reset the camera has no clock until the next connect. `bad` for junk, a time before 2023 or an offset beyond ±14 h |
 | `dev` | develop the roll and load a fresh roll of the same film |
 | `flat:1` / `flat:0` | Flat mode: the sensor sends a soft neutral image (contrast -1, saturation -1, no effect, auto WB, default gain) whatever the film; the phone applies the look. Persisted. Status `"flat"` |

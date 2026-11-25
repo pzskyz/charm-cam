@@ -50,6 +50,9 @@ class CamStatus {
   final int power;
   /// SD card space in MB: -1 = no card, null = this firmware does not say. [lastKb]: size of the newest photo.
   final int? sdFreeMb, sdTotalMb, lastKb;
+  /// Self-timer seconds left (0 = none). Interval: every [intervalSec] s (0 = off), [intervalCount]
+  /// photos taken in this run, [intervalTotal] planned (0 = until stopped).
+  final int timerLeft, intervalSec, intervalCount, intervalTotal;
   final CmdResult res;
 
   const CamStatus({
@@ -71,6 +74,10 @@ class CamStatus {
     this.sdFreeMb,
     this.sdTotalMb,
     this.lastKb,
+    this.timerLeft = 0,
+    this.intervalSec = 0,
+    this.intervalCount = 0,
+    this.intervalTotal = 0,
     this.res = CmdResult.ok,
   });
 
@@ -101,6 +108,10 @@ class CamStatus {
         sdFreeMb: j['sdf'] as int?,
         sdTotalMb: j['sdt'] as int?,
         lastKb: j['lkb'] as int?,
+        timerLeft: j['tmr'] as int? ?? 0,
+        intervalSec: j['iv'] as int? ?? 0,
+        intervalCount: j['ivc'] as int? ?? 0,
+        intervalTotal: j['ivn'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -127,6 +138,10 @@ class CamStatus {
         if (sdFreeMb != null) 'sdf': sdFreeMb,
         if (sdTotalMb != null) 'sdt': sdTotalMb,
         if (lastKb != null) 'lkb': lastKb,
+        'tmr': timerLeft,
+        'iv': intervalSec,
+        'ivc': intervalCount,
+        'ivn': intervalTotal,
         'res': res.name,
       });
 
@@ -149,6 +164,10 @@ class CamStatus {
     int? sdFreeMb,
     int? sdTotalMb,
     int? lastKb,
+    int? timerLeft,
+    int? intervalSec,
+    int? intervalCount,
+    int? intervalTotal,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -170,6 +189,10 @@ class CamStatus {
         sdFreeMb: sdFreeMb ?? this.sdFreeMb,
         sdTotalMb: sdTotalMb ?? this.sdTotalMb,
         lastKb: lastKb ?? this.lastKb,
+        timerLeft: timerLeft ?? this.timerLeft,
+        intervalSec: intervalSec ?? this.intervalSec,
+        intervalCount: intervalCount ?? this.intervalCount,
+        intervalTotal: intervalTotal ?? this.intervalTotal,
         res: res ?? this.res,
       );
 }
