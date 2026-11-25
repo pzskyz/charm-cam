@@ -1,0 +1,22 @@
+# Roadmap
+
+Features agreed on 2026-11-25, done one at a time (firmware + app + docs + tests each).
+Power work is finished; its notes are in [power.md](power.md).
+
+| # | Feature | Status |
+|---|---|---|
+| 1 | **Clock from the phone + capture date in EXIF.** App sends `time:<unix>,<offset>` on connect; firmware writes DateTime / DateTimeOriginal / OffsetTimeOriginal; developing on the phone keeps the date so the gallery sorts right. | done (2026-11-25) |
+| 2 | **Retro date stamp** (orange 7-segment date in the corner, '90s film-camera style), drawn on the phone when developing / syncing, on/off per preset or globally. Needs #1. | next |
+| 3 | **SD card space in the status** (free MB, photos left at the current size), warning when nearly full; capture fails today without saying why. | planned |
+| 4 | **Self-timer and interval (timelapse)** from the app; the camera counts (status LED blinks), so the phone can sleep; standby between shots. | planned |
+| 5 | Viewfinder preview over BLE (QVGA, ~3–5 fps estimated). Costs awake power while open. | later, if wanted |
+| 6 | Firmware update from the app (hotspot + existing OTA page, via `wifi_joiner`). | later |
+| 7 | Geotag from the phone at capture / sync time (opt-in). | later |
+| 8 | Analog extras: roll notes, "wait to develop" delay, double exposure on the phone. | later |
+| 9 | Battery % (needs an ADC pin or a fuel gauge, see power.md). | hardware |
+| 10 | "Find my camera" (blink on request). | small, any time |
+
+Rules that apply to all of them:
+- The BLE link must stay up in standby (no deep sleep).
+- IRAM on the AI-Thinker build is nearly full: `settimeofday`, `tzset`, `gmtime_r`, `strftime` each
+  broke the link. Prefer plain arithmetic + `snprintf`, and build the real board target after every change.

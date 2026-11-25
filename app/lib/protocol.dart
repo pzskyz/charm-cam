@@ -30,6 +30,11 @@ const photoSizes = <({String id, int w, int h})>[
   (id: 'uxga', w: 1600, h: 1200),
 ];
 
+/// `time:<unix seconds>,<UTC offset minutes>`: sent on every connect so photos get their date (the
+/// camera has no clock of its own).
+String clockCommand(DateTime now) =>
+    'time:${now.millisecondsSinceEpoch ~/ 1000},${now.timeZoneOffset.inMinutes}';
+
 class CamStatus {
   final String film; // '' = no roll loaded
   final bool digital;

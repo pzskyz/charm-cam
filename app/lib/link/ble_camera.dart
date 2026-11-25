@@ -201,6 +201,10 @@ class BleCameraLink extends CameraLink {
     _films = parseFilms(await _read(filmsUuid));
     _presets = decodePresets(await _read(presetsUuid));
     await _refreshStatus();
+    try {
+      // The camera has no clock: give it ours so its photos carry a date (older firmware says "bad").
+      await _ble.writeCharacteristicWithResponse(_ch(commandUuid), value: utf8.encode(clockCommand(DateTime.now())));
+    } catch (_) {}
     _notify = _ble.subscribeToCharacteristic(_ch(statusUuid)).listen((bytes) {
       final s = CamStatus.parse(bytes);
       if (s != null) {

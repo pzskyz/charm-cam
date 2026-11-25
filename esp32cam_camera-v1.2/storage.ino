@@ -228,32 +228,19 @@ bool developCurrentRoll(String& rollDirName, String& developedJson, String& erro
 }
 
 // ============================================================
-// JPEG EXIF ROTATION HELPER
-// Prepends a minimal EXIF APP1 segment with an orientation tag
-// directly into the open File, then writes the rest of the JPEG.
-// This costs nothing at runtime — no decode, no re-encode.
+// JPEG EXIF HELPER
+// Puts an EXIF APP1 segment (orientation, and the capture time once the phone has set the
+// clock; see exif.h / clock.ino) right after SOI, then the rest of the JPEG. No decode, no re-encode.
 // ============================================================
 
 static void writeJpegWithExif(File& file, const uint8_t* buf, size_t len, uint8_t orientation) {
-  // APP1 segment: EXIF header + one IFD entry (Orientation tag)
-  // Length = 34 (0x0022): includes 2-byte length field itself
-  const uint8_t exif[] = {
-    0xFF, 0xE1,                          // APP1 marker
-    0x00, 0x22,                          // APP1 length = 34
-    0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // "Exif\0\0"
-    0x49, 0x49,                          // TIFF: little-endian byte order
-    0x2A, 0x00,                          // TIFF magic number
-    0x08, 0x00, 0x00, 0x00,             // Offset to first IFD = 8
-    0x01, 0x00,                          // IFD entry count = 1
-    0x12, 0x01,                          // Tag 0x0112 = Orientation (274)
-    0x03, 0x00,                          // Type = SHORT
-    0x01, 0x00, 0x00, 0x00,             // Count = 1
-    orientation, 0x00, 0x00, 0x00,      // Value = orientation
-    0x00, 0x00, 0x00, 0x00,             // Next IFD offset = 0 (none)
-  };
+  char dt[20], off[7];
+  bool dated = clockStamp(dt, off);
+  uint8_t seg[EXIF_APP1_MAX];
+  size_t n = buildExifApp1(seg, orientation, dated ? dt : nullptr, dated ? off : nullptr);
   file.write(buf, 2);                   // SOI marker (FF D8) — must come first
-  file.write(exif, sizeof(exif));        // EXIF APP1 segment
-  file.write(buf + 2, len - 2);          // Rest of JPEG (everything after SOI)
+  file.write(seg, n);                   // EXIF APP1 segment
+  file.write(buf + 2, len - 2);         // Rest of JPEG (everything after SOI)
 }
 
 // ============================================================
@@ -317,11 +304,7 @@ String captureAndSave() {
   if (sdCardOK) {
     File file = SD_MMC.open(path, FILE_WRITE);
     if (file) {
-#if CAPTURE_ROTATION != 1
       writeJpegWithExif(file, frameBuf, frameLen, CAPTURE_ROTATION);
-#else
-      file.write(frameBuf, frameLen);
-#endif
       file.close();
       LOG.printf("Exposed %s (%d bytes)\n", path.c_str(), (int)frameLen);
     } else {

@@ -46,6 +46,7 @@
 #include "films.h"
 #include "buttons.h"
 #include "actions.h"
+#include "exif.h"
 #include "log.h"
 #if FEATURE_SIM
 #include "sim_jpeg.h"
@@ -125,6 +126,10 @@ ActionResult actionSetFlat(bool on);
 void initControls();
 void pollControls();
 void prepareForRestart();
+
+// clock.ino
+ActionResult actionSetClock(const String& arg);
+bool clockStamp(char* dt, char* off);
 
 // power.ino
 void powerNoteActivity();

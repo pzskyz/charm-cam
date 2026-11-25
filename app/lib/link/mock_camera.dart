@@ -98,6 +98,8 @@ class MockCameraLink extends CameraLink {
       case 'flash:0':
         _status = s.copyWith(flash: cmd == 'flash:1');
         return CmdResult.ok;
+      case final c when c.startsWith('time:'):
+        return RegExp(r'^time:\d{10,},-?\d{1,4}$').hasMatch(c) ? CmdResult.ok : CmdResult.bad;
       case 'wake':
         _status = s.copyWith(power: 0);
         return CmdResult.ok;

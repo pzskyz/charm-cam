@@ -24,8 +24,24 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook look,
   upright = upright.convert(numChannels: 4);
   final px = Uint8List.fromList(upright.toUint8List());
   applyFilmLook(px, upright.width, upright.height, look, seed: seed, strength: strength);
-  final out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4);
+  final out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4)
+    ..exif = captureDateExif(decoded.exif);
   return Uint8List.fromList(img.encodeJpg(out, quality: quality));
+}
+
+/// Only the capture date/time survives a develop: the phone gallery sorts by it. The rest of the
+/// source EXIF is dropped (orientation is baked into the pixels; maker notes may not re-encode).
+img.ExifData captureDateExif(img.ExifData src) {
+  final out = img.ExifData();
+  final dt = src.imageIfd[0x0132];
+  if (dt != null) out.imageIfd[0x0132] = dt;
+  if (src.containsKey('ifd0') && src.imageIfd.sub.containsKey('exif')) {
+    for (final tag in const [0x9003, 0x9004, 0x9010, 0x9011]) {   // DateTimeOriginal/Digitized, OffsetTime(Original)
+      final v = src.exifIfd[tag];
+      if (v != null) out.exifIfd[tag] = v;
+    }
+  }
+  return out;
 }
 
 class _Job {

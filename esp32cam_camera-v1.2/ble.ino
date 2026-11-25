@@ -333,7 +333,8 @@ static ActionResult bleApplyPresets(const uint8_t* d, size_t n) {
 static ActionResult bleRunCommand(const String& c) {
   LOG.printf("BLE command: %s\n", c.c_str());
   if (c == "cap")  return actionCapture();
-  if (c == "wake") return ACT_OK;   // bleLoop already left standby; the sensor starts with the next shot
+  if (c == "wake") return ACT_OK;
+  if (c.startsWith("time:")) return actionSetClock(c.substring(5));   // bleLoop already left standby; the sensor starts with the next shot
   if (c == "dev")  return actionDevelop();
   if (c == "film:next") return actionNextFilm();
   if (c.startsWith("film:"))  return actionSetFilm(c.substring(5));

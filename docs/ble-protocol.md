@@ -75,6 +75,7 @@ characteristic. Always read Status once after connecting.
 |---|---|
 | `cap` | take a photo (same rules as the shutter button) |
 | `wake` | leave standby / sensor-off now (any command also leaves standby) |
+| `time:<unix>,<offset>` | wall clock from the phone: Unix seconds and the UTC offset in minutes (`time:1764079389,420`). The app sends it on every connect. Photos taken after it carry `DateTime`, `DateTimeOriginal` and `OffsetTimeOriginal` in their EXIF; after a reset the camera has no clock until the next connect. `bad` for junk, a time before 2023 or an offset beyond ±14 h |
 | `dev` | develop the roll and load a fresh roll of the same film |
 | `flat:1` / `flat:0` | Flat mode: the sensor sends a soft neutral image (contrast -1, saturation -1, no effect, auto WB, default gain) whatever the film; the phone applies the look. Persisted. Status `"flat"` |
 | `idle:<s>` | standby after this many idle seconds, 0 = never (0..3600, digits only, else `bad`). Standby: the OV2640 is powered down, the CPU runs at 80 MHz, the SD card is unmounted (boards with PSRAM) and the camera asks the phone for a slow connection (100–200 ms interval, latency 4). The link stays up: any command, a new connection or a button wakes the camera at once (fast connection asked for again, card mounted again); the sensor starts with the next shot (~0.4 s, drops 5 frames). There is no deep sleep (it would drop the link; use the power switch). Nothing goes idle while Wi-Fi is on, a transfer runs or the pairing window is open. Persisted. Status `ids` |
