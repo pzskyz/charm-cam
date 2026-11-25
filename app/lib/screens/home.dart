@@ -373,15 +373,26 @@ class _SyncTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: sync,
-        builder: (_, _) => SwitchListTile(
-          key: const Key('autosync'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Auto-sync photos'),
-          subtitle: Text(sync.line ?? 'New photos go to the gallery over Bluetooth'),
-          value: sync.enabled,
-          onChanged: sync.setEnabled,
-        ),
+        listenable: Listenable.merge([sync, if (sync.stamp != null) sync.stamp!]),
+        builder: (_, _) => Column(children: [
+          SwitchListTile(
+            key: const Key('autosync'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Auto-sync photos'),
+            subtitle: Text(sync.line ?? 'New photos go to the gallery over Bluetooth'),
+            value: sync.enabled,
+            onChanged: sync.setEnabled,
+          ),
+          if (sync.stamp != null)
+            SwitchListTile(
+              key: const Key('camera-date-stamp'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Date stamp'),
+              subtitle: const Text("Print the shot date ('26 11 25) on photos saved to the phone"),
+              value: sync.stamp!.on,
+              onChanged: (v) => sync.stamp!.on = v,
+            ),
+        ]),
       );
 }
 
