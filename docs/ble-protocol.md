@@ -55,6 +55,8 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `mode` | `analog` or `digital` |
 | `flat` | Flat mode on/off |
 | `pw` | power state: 0 awake, 1 awake with the sensor still off (it starts with the next shot), 2 standby (sensor off, CPU slowed, SD unmounted, slow BLE link; still connected) |
+| `sdf`, `sdt` | SD card free / total MB; -1 = no card. The shutter refuses (`fail`, 3 red blinks) with no card or under 2 MB free |
+| `lkb` | size of the newest photo in KB (0 = none yet this boot); the app estimates photos left from it |
 | `ids` | standby after this many idle seconds, 0 = never (absent on older firmware) |
 | `sz`, `szm` | photo size now / largest this board can hold (`qvga`, `vga`, `svga`, `xga`, `sxga`, `uxga`); a board without PSRAM stops at `svga` |
 | `ds` | number of the newest digital photo (`digital_<ds>.jpg`); changes with every digital shot |

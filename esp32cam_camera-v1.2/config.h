@@ -143,6 +143,7 @@
 #define BLE_AWAKE_TIMEOUT    400       // 4 s
 #define STANDBY_CPU_MHZ      80        // lowest clock that keeps the BLE controller running
 #define STANDBY_LOOP_DELAY_MS 20       // main loop pace in standby
+#define SD_MIN_FREE_MB       2         // below this the shutter refuses (a photo is < 0.5 MB)
 
 // 1 = text log on UART0 TX (GPIO1) at 115200 baud, 0 = silent (see log.h)
 #ifndef DEBUG_LOG

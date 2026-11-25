@@ -112,10 +112,10 @@ class BleWriteCb : public NimBLECharacteristicCallbacks {
 // ---- publishing (main loop) -----------------------------------
 
 static void bleBuildStatus(String& out) {
-  char b[360];
+  char b[420];
   snprintf(b, sizeof(b),
     "{\"v\":3,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"res\":\"%s\"}",
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"res\":\"%s\"}",
     digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
@@ -131,6 +131,9 @@ static void bleBuildStatus(String& out) {
     digitalSeq,
     idleSec,
     powerState(),
+    sdFreeMB,
+    sdTotalMB,
+    lastPhotoKB,
     bleLastResult.c_str());
   out = b;
 }

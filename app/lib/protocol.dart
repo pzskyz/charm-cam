@@ -48,6 +48,8 @@ class CamStatus {
   /// What the camera is doing power-wise: 0 awake, 1 awake with the sensor still off, 2 standby
   /// (BLE still connected), -1 unknown.
   final int power;
+  /// SD card space in MB: -1 = no card, null = this firmware does not say. [lastKb]: size of the newest photo.
+  final int? sdFreeMb, sdTotalMb, lastKb;
   final CmdResult res;
 
   const CamStatus({
@@ -66,6 +68,9 @@ class CamStatus {
     this.digitalSeq = 0,
     this.idleSec = -1,
     this.power = -1,
+    this.sdFreeMb,
+    this.sdTotalMb,
+    this.lastKb,
     this.res = CmdResult.ok,
   });
 
@@ -93,6 +98,9 @@ class CamStatus {
         digitalSeq: j['ds'] as int? ?? 0,
         idleSec: j['ids'] as int? ?? -1,
         power: j['pw'] as int? ?? -1,
+        sdFreeMb: j['sdf'] as int?,
+        sdTotalMb: j['sdt'] as int?,
+        lastKb: j['lkb'] as int?,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -116,6 +124,9 @@ class CamStatus {
         if (digitalSeq > 0) 'ds': digitalSeq,
         if (idleSec >= 0) 'ids': idleSec,
         if (power >= 0) 'pw': power,
+        if (sdFreeMb != null) 'sdf': sdFreeMb,
+        if (sdTotalMb != null) 'sdt': sdTotalMb,
+        if (lastKb != null) 'lkb': lastKb,
         'res': res.name,
       });
 
@@ -135,6 +146,9 @@ class CamStatus {
     int? digitalSeq,
     int? idleSec,
     int? power,
+    int? sdFreeMb,
+    int? sdTotalMb,
+    int? lastKb,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -153,6 +167,9 @@ class CamStatus {
         digitalSeq: digitalSeq ?? this.digitalSeq,
         idleSec: idleSec ?? this.idleSec,
         power: power ?? this.power,
+        sdFreeMb: sdFreeMb ?? this.sdFreeMb,
+        sdTotalMb: sdTotalMb ?? this.sdTotalMb,
+        lastKb: lastKb ?? this.lastKb,
         res: res ?? this.res,
       );
 }
@@ -237,3 +254,22 @@ List<String> parseFilms(List<int> bytes) =>
 
 /// What the sensor is set to in Flat mode (mirrors FLAT in camera.ino).
 const flatSensor = FilmParams(0, -1, -1, 0, 0, 0, -1);
+
+/// Typical JPEG size per photo size, for the estimate before the first photo of a session.
+const _typicalKb = {'qvga': 12, 'vga': 35, 'svga': 50, 'xga': 80, 'sxga': 120, 'uxga': 180};
+
+enum SdState { unknown, missing, full, low, ok }
+
+/// What the status says about the SD card: how many photos still fit, and whether to warn.
+({SdState state, int? photosLeft, String text}) sdSummary(CamStatus s) {
+  final free = s.sdFreeMb, total = s.sdTotalMb;
+  if (free == null || total == null) return (state: SdState.unknown, photosLeft: null, text: '');
+  if (free < 0 || total <= 0) return (state: SdState.missing, photosLeft: 0, text: "No SD card: photos can't be saved");
+  final per = (s.lastKb ?? 0) > 0 ? s.lastKb! : (_typicalKb[s.size] ?? 50);
+  // The camera refuses below 2 MB, so that part does not count.
+  final left = free <= 2 ? 0 : ((free - 2) * 1024) ~/ per;
+  String size(int mb) => mb >= 1024 ? '${(mb / 1024).toStringAsFixed(1)} GB' : '$mb MB';
+  if (left == 0) return (state: SdState.full, photosLeft: 0, text: 'SD card full: delete or move photos to shoot again');
+  final text = 'SD ${size(free)} free of ${size(total)} · ~$left photos left';
+  return (state: left < 50 ? SdState.low : SdState.ok, photosLeft: left, text: left < 50 ? 'SD card almost full · ~$left photos left' : text);
+}

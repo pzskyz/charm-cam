@@ -98,6 +98,9 @@ void applyCurrentFilmLook();
 
 // storage.ino
 bool initSD();
+void sdMarkDirty();
+void sdSpaceLoop();
+extern int sdFreeMB, sdTotalMB, lastPhotoKB;
 void startRoll(const String& film);
 bool developCurrentRoll(String& rollDirName, String& developedJson, String& error);
 String captureAndSave();
@@ -275,5 +278,6 @@ void loop() {
   bleLoop();
 #endif
   pollControls();
+  sdSpaceLoop();
   powerLoop();
 }

@@ -166,8 +166,19 @@ class _Connected extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = link.status;
     final err = resultText(s.res);
+    final sd = sdSummary(s);
+    final sdWarn = sd.state == SdState.missing || sd.state == SdState.full || sd.state == SdState.low;
     return ListView(padding: const EdgeInsets.all(16), children: [
       _StatusCard(s: s, link: link),
+      if (sdWarn)
+        Card(
+          key: const Key('sd-warning'),
+          color: Theme.of(context).colorScheme.errorContainer,
+          child: ListTile(
+            leading: Icon(Icons.sd_card_alert, color: Theme.of(context).colorScheme.onErrorContainer),
+            title: Text(sd.text, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+          ),
+        ),
       if (err.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -323,6 +334,7 @@ class _StatusCard extends StatelessWidget {
                 ? '${f.name}: Flat mode (sensor preset bypassed)'
                 : '${f.name}: ${f.preset}${f.detail.isEmpty ? '' : '\n${f.detail}'}',
           'Flash ${s.flash ? 'on' : 'off'} · Wi-Fi ${s.wifi ? 'on' : 'off'}',
+          if (sdSummary(s).state == SdState.ok) sdSummary(s).text,
           if (s.power >= 0)
             switch (s.power) {
               1 => 'Sensor off: starts with the next shot',

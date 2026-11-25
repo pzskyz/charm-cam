@@ -2,6 +2,24 @@
 // SD CARD INIT
 // ============================================================
 
+// ---- free space (status `sdf` / `sdt` / `lkb`) ----
+// Refreshed from the main loop when something changed, not on every status build: the first
+// free-space query on a big card can take a moment.
+int  sdFreeMB = -1, sdTotalMB = -1;   // -1 = no card (or not known yet)
+int  lastPhotoKB = 0;                  // size of the newest photo, for the "photos left" estimate
+static bool sdSpaceDirty = true;
+
+void sdMarkDirty() { sdSpaceDirty = true; }
+
+void sdSpaceLoop() {
+  if (!sdSpaceDirty) return;
+  sdSpaceDirty = false;
+  if (!sdCardOK) return;   // no card: stays -1; parked in standby: keeps the last values
+  uint64_t total = SD_MMC.totalBytes(), used = SD_MMC.usedBytes();
+  sdTotalMB = (int)(total >> 20);
+  sdFreeMB  = (int)((total > used ? total - used : 0) >> 20);
+}
+
 // Mount the card only (no photo scan): used at boot and to bring it back after standby.
 bool sdMount() {
 #if FEATURE_SIM
@@ -89,6 +107,7 @@ static void removeFilesIn(const String& dirPath) {
   }
   dir.close();
   for (int i = 0; i < n; i++) SD_MMC.remove(dirPath + "/" + names[i]);
+  sdMarkDirty();
 }
 
 void clearRollFolder() {
@@ -98,6 +117,7 @@ void clearRollFolder() {
 }
 
 bool deleteFolderContents(const String& dirPath) {
+  sdMarkDirty();
   // Collect a batch of names, delete them, repeat: changing a folder while
   // listing it is fragile on FAT.
   for (int pass = 0; pass < 64; pass++) {
@@ -149,6 +169,7 @@ bool deleteDevelopedPhoto(const String& fileName, const String& dirName) {
   }
 
   bool ok = SD_MMC.remove(path.c_str());
+  sdMarkDirty();
   // Keep the top-level photo counter in sync (index sequence is untouched)
   if (ok && dirName.length() == 0 && photoCount > 0) photoCount--;
   return ok;
@@ -179,6 +200,7 @@ void startRoll(const String& film) {
 }
 
 bool developCurrentRoll(String& rollDirName, String& developedJson, String& error) {
+  sdMarkDirty();
   if (digitalMode)      { error = "digital_mode"; return false; }
   if (rollFilm == "")   { error = "no_roll";      return false; }
   if (rollFrames == 0)  { error = "empty";         return false; }
@@ -249,6 +271,9 @@ static void writeJpegWithExif(File& file, const uint8_t* buf, size_t len, uint8_
 
 String captureAndSave() {
   if (!digitalMode && (rollFilm == "" || rollDeveloped || rollFrames >= ROLL_SIZE)) return "";
+  // Refuse instead of writing a broken file: no card, or less than SD_MIN_FREE_MB left.
+  if (!sdCardOK) { LOG.println("No SD card: photo not taken"); blinkStatusWarning(3, 100, 100); return ""; }
+  if (sdFreeMB >= 0 && sdFreeMB < SD_MIN_FREE_MB) { LOG.println("SD card full: photo not taken"); blinkStatusWarning(3, 100, 100); return ""; }
 
 #if FEATURE_SIM
   const uint8_t* frameBuf = SIM_JPEG;
@@ -307,6 +332,8 @@ String captureAndSave() {
       writeJpegWithExif(file, frameBuf, frameLen, CAPTURE_ROTATION);
       file.close();
       LOG.printf("Exposed %s (%d bytes)\n", path.c_str(), (int)frameLen);
+      lastPhotoKB = (int)((frameLen + 1023) / 1024);
+      sdMarkDirty();
     } else {
       LOG.println("Failed to open file for writing");
     }

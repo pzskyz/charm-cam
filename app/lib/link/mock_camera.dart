@@ -13,7 +13,7 @@ class MockCameraLink extends CameraLink {
 
   final Duration latency;
   LinkState _state = LinkState.disconnected;
-  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10);
+  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10, sdFreeMb: 7420, sdTotalMb: 7580, lastKb: 0);
   late List<FilmParams> _presets = [for (final f in factoryFilms) f.factory];
   Timer? _wifiTimer;
   bool _wifiPassIssued = false;
@@ -27,6 +27,9 @@ class MockCameraLink extends CameraLink {
   List<String> get films => [for (final f in factoryFilms) f.id];
   @override
   List<FilmParams> get presets => List.unmodifiable(_presets);
+
+  /// Tests: pretend the camera reported [s].
+  void debugSetStatus(CamStatus s) => _set(s);
 
   void _set(CamStatus s) {
     _status = s;
