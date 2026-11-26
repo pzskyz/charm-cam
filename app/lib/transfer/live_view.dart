@@ -82,6 +82,17 @@ class LiveViewController extends ChangeNotifier {
   double fps = 0;
   String ssid = '', pass = '';
   String size = 'vga';
+  /// Pause between connection attempts.
+  Duration retryDelay = const Duration(milliseconds: 800);
+
+  static bool _older(String a, String b) {
+    final x = a.split('.').map((e) => int.tryParse(e) ?? 0).toList(), y = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    for (var i = 0; i < 3; i++) {
+      final p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0;
+      if (p != q) return p < q;
+    }
+    return false;
+  }
 
   StreamSubscription<List<int>>? _sub;
   bool _joined = false, _closed = false;
@@ -101,6 +112,10 @@ class LiveViewController extends ChangeNotifier {
     step = 'Starting the camera hotspot…';
     _set(LivePhase.joining);
     try {
+      final fw = link.status.firmware;
+      if (fw.isNotEmpty && _older(fw, '1.5.0')) {
+        throw 'The camera runs firmware $fw: live view needs 1.5.0 or newer (Camera settings → Update)';
+      }
       await link.command('wifi:1');
       final c = await link.readWifi();
       if (c == null) throw 'The camera did not provide Wi-Fi credentials';
@@ -124,7 +139,18 @@ class LiveViewController extends ChangeNotifier {
     notifyListeners();
     await _sub?.cancel();
     final parser = MjpegParser();
-    final s = await _open(Uri.parse('$streamUrl?size=$size'));
+    // Right after joining, Android may not route to the hotspot yet: try a few times.
+    Stream<List<int>>? s;
+    Object? last;
+    for (var i = 0; i < 4 && s == null; i++) {
+      try {
+        s = await _open(Uri.parse('$streamUrl?size=$size'));
+      } on SocketException catch (e) {
+        last = e;
+        await Future<void>.delayed(retryDelay);
+      }
+    }
+    if (s == null) throw 'Could not reach the live view on the camera (port 81): $last';
     _set(LivePhase.live);
     _sub = s.listen((chunk) {
       final frames = parser.add(chunk);

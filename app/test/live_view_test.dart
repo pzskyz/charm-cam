@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:charm_cam_app/link/mock_camera.dart';
 import 'package:charm_cam_app/main.dart';
@@ -69,6 +70,28 @@ void main() {
     await c2.start();
     await c2.close();
     expect(link.status.wifi, isFalse);
+  });
+
+  test('older firmware: says to update, no hotspot', () async {
+    final link = MockCameraLink(latency: Duration.zero);
+    await link.connect();
+    link.debugSetStatus(link.status.copyWith(firmware: '1.4.1'));
+    final c = LiveViewController(link: link, joiner: NoopWifiJoiner(), open: mockLiveStream);
+    await c.start();
+    expect(c.error, contains('1.5.0'));
+    expect(link.status.wifi, isFalse);
+  });
+
+  test('port not reachable at first: retried, then live', () async {
+    final link = MockCameraLink(latency: Duration.zero);
+    await link.connect();
+    var tries = 0;
+    final c = LiveViewController(link: link, joiner: NoopWifiJoiner(), open: (u) async {
+      if (++tries < 3) throw const SocketException('Connection refused');
+      return const Stream<List<int>>.empty();
+    })..retryDelay = Duration.zero;
+    await c.start();
+    expect(tries, 3);
   });
 
   test('busy camera: the error is shown and the hotspot switched off', () async {
