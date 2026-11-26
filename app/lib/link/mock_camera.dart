@@ -135,6 +135,16 @@ class MockCameraLink extends CameraLink {
         if (n > 0 && !s.digital) return CmdResult.blocked;
         _status = s.copyWith(night: n, lock: 0);
         return CmdResult.ok;
+      case final c when c.startsWith('burst:'):
+        final n = int.tryParse(c.substring(6));
+        if (n == null || n < 2 || n > 8) return CmdResult.bad;
+        if (!s.digital) return CmdResult.blocked;
+        final first = s.digitalSeq + 1;
+        for (var i = 0; i < n; i++) {
+          _capture(_status.frames + 1, s.total);
+        }
+        _status = _status.copyWith(burstFirst: first, burstCount: n);
+        return CmdResult.ok;
       case 'bkt:1':
       case 'bkt:0':
         if (!s.digital && cmd == 'bkt:1') return CmdResult.blocked;

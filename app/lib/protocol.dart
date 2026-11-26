@@ -71,6 +71,8 @@ class CamStatus {
   final int battery, batteryMv;
   /// Rolls developed so far (the next developed roll is `r<rollCount+1>_<film>`); null = older firmware.
   final int? rollCount;
+  /// The last burst: number of its first digital photo and how many (0 = none).
+  final int burstFirst, burstCount;
   final CmdResult res;
 
   const CamStatus({
@@ -110,6 +112,8 @@ class CamStatus {
     this.battery = -1,
     this.batteryMv = 0,
     this.rollCount,
+    this.burstFirst = 0,
+    this.burstCount = 0,
     this.res = CmdResult.ok,
   });
 
@@ -158,6 +162,8 @@ class CamStatus {
         battery: j['bat'] as int? ?? -1,
         batteryMv: j['bmv'] as int? ?? 0,
         rollCount: j['rn'] as int?,
+        burstFirst: j['buf'] as int? ?? 0,
+        burstCount: j['bun'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -197,6 +203,7 @@ class CamStatus {
         if (battery >= 0) 'bat': battery,
         if (batteryMv > 0) 'bmv': batteryMv,
         if (rollCount != null) 'rn': rollCount,
+        if (burstCount > 0) ...{'buf': burstFirst, 'bun': burstCount},
         'res': res.name,
       });
 
@@ -237,6 +244,8 @@ class CamStatus {
     int? battery,
     int? batteryMv,
     int? rollCount,
+    int? burstFirst,
+    int? burstCount,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -276,6 +285,8 @@ class CamStatus {
         battery: battery ?? this.battery,
         batteryMv: batteryMv ?? this.batteryMv,
         rollCount: rollCount ?? this.rollCount,
+        burstFirst: burstFirst ?? this.burstFirst,
+        burstCount: burstCount ?? this.burstCount,
         res: res ?? this.res,
       );
 }

@@ -23,6 +23,7 @@ import 'transfer.dart';
 import 'viewfinder.dart';
 import '../store/roll_journal.dart';
 import '../transfer/shot_feedback.dart';
+import '../transfer/burst_gif.dart';
 import '../ui/roll_note_dialog.dart';
 import '../transfer/live_view.dart';
 import '../transfer/wifi_joiner.dart';
@@ -48,7 +49,9 @@ class HomeScreen extends StatefulWidget {
     this.liveFactory,
     this.journal,
     this.feedback,
+    this.burst,
   });
+  final BurstGif? burst;
   final ShotFeedback? feedback;
   final RollJournal? journal;
   final LiveViewFactory? liveFactory;
@@ -136,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(index: tab, children: [
             switch (link.state) {
               LinkState.connected => _Connected(
-                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory, journal: widget.journal, feedback: widget.feedback),
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory, journal: widget.journal, feedback: widget.feedback, burst: widget.burst),
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
@@ -213,7 +216,8 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory, this.journal, this.feedback});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory, this.journal, this.feedback, this.burst});
+  final BurstGif? burst;
   final ShotFeedback? feedback;
   final RollJournal? journal;
   final LiveViewFactory? liveFactory;
@@ -274,7 +278,21 @@ class _Connected extends StatelessWidget {
           onPressed: s.digital ? null : () => link.command('dev'),
         ),
       ]),
-      _TimerTile(link: link, s: s),
+      _TimerTile(link: link, s: s, burst: burst != null),
+      if (burst != null)
+        ListenableBuilder(
+          listenable: burst!,
+          builder: (_, _) => burst!.line == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    if (burst!.busy) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                    if (burst!.busy) const SizedBox(width: 8),
+                    Expanded(child: Text(burst!.line!, key: const Key('burst-line'), style: Theme.of(context).textTheme.bodySmall)),
+                  ]),
+                ),
+        ),
       if (!s.digital && journal != null) _RollTile(journal: journal!, s: s),
       const SizedBox(height: 8),
       SwitchListTile(
@@ -353,9 +371,10 @@ class _Connected extends StatelessWidget {
 /// Self-timer and interval: buttons when idle, a countdown / progress line with a stop button while running.
 /// The camera does the counting, so it keeps going with the phone asleep or out of range.
 class _TimerTile extends StatelessWidget {
-  const _TimerTile({required this.link, required this.s});
+  const _TimerTile({required this.link, required this.s, this.burst = false});
   final CameraLink link;
   final CamStatus s;
+  final bool burst;
 
   static String every(int sec) => sec < 60 ? '$sec s' : sec % 60 == 0 ? '${sec ~/ 60} min' : '${sec ~/ 60} min ${sec % 60} s';
 
@@ -401,6 +420,18 @@ class _TimerTile extends StatelessWidget {
           label: const Text('Interval'),
           onPressed: () => showModalBottomSheet<void>(context: context, builder: (_) => _IntervalSheet(link: link)),
         ),
+        if (burst && s.digital) ...[
+          const SizedBox(width: 8),
+          PopupMenuButton<int>(
+            key: const Key('burst'),
+            tooltip: 'Burst → GIF',
+            onSelected: (n) => link.command('burst:$n'),
+            itemBuilder: (_) => [
+              for (final n in const [4, 6, 8]) PopupMenuItem(key: Key('burst-$n'), value: n, child: Text('$n frames')),
+            ],
+            child: const Chip(avatar: Icon(Icons.gif_box_outlined, size: 18), label: Text('Burst')),
+          ),
+        ],
       ]),
     );
   }

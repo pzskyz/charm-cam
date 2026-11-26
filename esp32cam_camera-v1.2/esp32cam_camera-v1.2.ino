@@ -190,6 +190,10 @@ extern int batteryPct, batteryMv;
 bool batteryTooLowForWifi();
 bool batteryCritical();
 
+// burst.ino
+ActionResult actionBurst(const String& arg);
+extern int burstFirst, burstCount;
+
 // power.ino
 void powerNoteActivity();
 void powerLoop();
@@ -215,6 +219,9 @@ bool cameraOK         = false;   // camera driver is running
 static const char* const PHOTO_SIZE_ID[]   = {"qvga", "vga", "svga", "xga", "sxga", "uxga"};
 static const int         PHOTO_SIZE_W[]    = {320, 640, 800, 1024, 1280, 1600};
 static const int         PHOTO_SIZE_COUNT  = 6;
+#if !FEATURE_SIM
+static const framesize_t PHOTO_FRAMESIZE[]  = {FRAMESIZE_QVGA, FRAMESIZE_VGA, FRAMESIZE_SVGA, FRAMESIZE_XGA, FRAMESIZE_SXGA, FRAMESIZE_UXGA};
+#endif
 int photoSizeIdx    = -1;   // the user's choice (-1 = default for this board), saved in NVS
 int photoSizeActive = 1;    // what the running camera is set to
 // Idle power policy (power.ino), seconds, 0 = never. Set from the app, saved in NVS.

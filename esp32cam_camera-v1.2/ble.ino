@@ -115,7 +115,7 @@ static void bleBuildStatus(String& out) {
   char b[512];
   snprintf(b, sizeof(b),
     "{\"v\":3,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"tmr\":%d,\"iv\":%d,\"ivc\":%d,\"ivn\":%d,\"fw\":\"%s\",\"ex\":%d,\"iso\":%d,\"wb\":%d,\"lck\":%d,\"bkt\":%d,\"q\":%d,\"lex\":%lu,\"liso\":%u,\"lv\":%d,\"nt\":%d,\"bat\":%d,\"bmv\":%d,\"rn\":%d,\"res\":\"%s\"}",
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"tmr\":%d,\"iv\":%d,\"ivc\":%d,\"ivn\":%d,\"fw\":\"%s\",\"ex\":%d,\"iso\":%d,\"wb\":%d,\"lck\":%d,\"bkt\":%d,\"q\":%d,\"lex\":%lu,\"liso\":%u,\"lv\":%d,\"nt\":%d,\"bat\":%d,\"bmv\":%d,\"rn\":%d,\"buf\":%d,\"bun\":%d,\"res\":\"%s\"}",
     digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
@@ -139,7 +139,7 @@ static void bleBuildStatus(String& out) {
     intervalCount,
     intervalTotal,
     FW_VERSION,
-    proExpUs, proIso, proWb, proLockStatus(), proBracket ? 1 : 0, jpegQ, (unsigned long)lastExpUs, (unsigned)lastIso, streamRunning() ? (streamFps10() > 0 ? streamFps10() : 1) : 0, proNight, batteryPct, batteryMv, rollCount,
+    proExpUs, proIso, proWb, proLockStatus(), proBracket ? 1 : 0, jpegQ, (unsigned long)lastExpUs, (unsigned)lastIso, streamRunning() ? (streamFps10() > 0 ? streamFps10() : 1) : 0, proNight, batteryPct, batteryMv, rollCount, burstFirst, burstCount,
     bleLastResult.c_str());
   out = b;
 }
@@ -380,6 +380,7 @@ static ActionResult bleRunCommand(const String& c) {
   if (c.startsWith("wb:"))  return actionSetWb(c.substring(3));
   if (c.startsWith("q:"))   return actionSetQuality(c.substring(2));
   if (c.startsWith("night:")) return actionSetNight(c.substring(6));
+  if (c.startsWith("burst:")) return actionBurst(c.substring(6));
   if (c == "bkt:1") return actionSetBracket(true);
   if (c == "bkt:0") return actionSetBracket(false);
   if (c == "lock:1") return actionSetLock(true);
