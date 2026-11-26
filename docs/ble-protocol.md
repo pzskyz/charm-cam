@@ -62,6 +62,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `lck` | AE/AWB lock: 0 off, 1 waiting for the exposure to settle, 2 locked |
 | `bkt` | bracketing 0 / 1 |
 | `q` | JPEG quality 0 fine, 1 normal, 2 basic |
+| `nt` | night mode 0 off, 1 Night, 2 Night+ |
 | `lv` | live view running (stream.ino, port 81 on the hotspot): frames per second × 10, 0 = nobody watching. See [webcam.md](webcam.md) |
 | `lex` / `liso` | what the sensor used for the newest photo: exposure in µs (read back from the AEC registers, converted with `EXP_LINE_US`, approximate) and ISO (gain × 100). Also written into the photo's EXIF (ExposureTime, ISOSpeedRatings). 0 = not known yet |
 | `sdf`, `sdt` | SD card free / total MB; -1 = no card. The shutter refuses (`fail`, 3 red blinks) with no card or under 2 MB free |
@@ -90,6 +91,7 @@ characteristic. Always read Status once after connecting.
 | `wb:film` / `wb:<0..4>` | white balance from the film preset, or a fixed preset. Persisted. Clears the lock |
 | `lock:1` / `lock:0` | AE/AWB lock (digital only, else `blocked`): wakes the sensor, waits `PRO_LOCK_SETTLE_MS` for the auto exposure to settle, then stops AEC/AGC/AWB where they are (`lck` 1 → 2). Not persisted; leaving digital mode drops it |
 | `bkt:1` / `bkt:0` | bracketing (digital only): every shot (button, `cap`, timer, interval) makes 3 photos: normal, −1, +1 (manual shutter: half / double time; auto: AE level −2 / +2). Not while an auto exposure is locked. Persisted |
+| `night:<0..2>` | night mode (digital only, else `blocked`; analog always runs at the normal clock): 1 = sensor clock `NIGHT_XCLK_MHZ` (5 MHz, 4x slower, the idle clock known to keep streaming): auto exposure goes up to ~1/4 s; 2 = also the sensor's CLKRC divider doubled (8x, ~1/2 s, experimental; re-applied after every frame size change). Manual shutter times and the reported `lex` follow the slower lines. Live view and each shot slow down the same way. Persisted. Clears the lock |
 | `q:<0..2>` | JPEG quality fine / normal / basic (sensor quality 6 / 10 / 16; boards without PSRAM start at 10). Applied at once. Persisted |
 | `find` / `find:0` | find the camera: 8 s of short double flash pulses and a fast red blink; `find:0` stops early |
 | `wake` | leave standby / sensor-off now (any command also leaves standby) |

@@ -16,6 +16,8 @@ void loadAppSettings() {
   proWb        = prefs.getInt("pwb", -1);
   proBracket   = prefs.getBool("pbkt", false);
   jpegQ        = prefs.getInt("jq", 0);
+  proNight     = prefs.getInt("pnt", 0);
+  if (proNight < 0 || proNight > 2) proNight = 0;
   if (jpegQ < 0 || jpegQ > 2) jpegQ = 0;
   if (proWb < -1 || proWb > 4) proWb = -1;
   digitalSeq   = prefs.getInt("dseq", 0);   // the SD scan in initSD() can only raise it
@@ -42,6 +44,7 @@ void saveAppSettings() {
   prefs.putInt("pwb",     proWb);
   prefs.putBool("pbkt",   proBracket);
   prefs.putInt("jq",      jpegQ);
+  prefs.putInt("pnt",     proNight);
   prefs.putString("ssid", apSsid);
   prefs.putString("pass", apPassword);
   prefs.end();

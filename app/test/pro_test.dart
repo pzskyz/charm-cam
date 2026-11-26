@@ -76,6 +76,34 @@ void main() {
     expect(e.exifIfd['DateTimeOriginal']?.toString(), '2026:11:26 09:10:11');
   });
 
+  test('night mode: status, longer shutter choices', () {
+    final s = CamStatus.parse('{"v":3,"film":"","mode":"digital","ex":250000,"nt":1}'.codeUnits)!;
+    expect(s.night, 1);
+    expect(proSummary(s), '1/4 · Night');
+    expect(shutterChoices(0).last.label, '1/15');
+    expect(shutterChoices(1).map((e) => e.label), containsAllInOrder(['1/15', '1/8', '1/4']));
+    expect(shutterChoices(1).map((e) => e.label), isNot(contains('1/2')));
+    expect(shutterChoices(2).last.label, '1/2');
+    expect(lastShotLine(s.copyWith(lastExpUs: 480000, lastIso: 800)), '1/2 s · ISO 800');
+  });
+
+  testWidgets('night mode chips: longer shutters appear, analog refuses', (t) async {
+    final link = await _app(t);
+    await _tap(t, 'pro');
+    expect(find.byKey(const Key('exp-250000')), findsNothing);
+    await _tap(t, 'night-1');
+    expect(link.status.night, 1);
+    expect(find.byKey(const Key('night-hint')), findsOneWidget);
+    await _tap(t, 'exp-250000');
+    expect(link.status.expUs, 250000);
+    await _tap(t, 'night-0');
+    link.command('mode:analog');
+    await t.pumpAndSettle();
+    link.command('night:1');
+    await t.pumpAndSettle();
+    expect(link.status.res, CmdResult.blocked);
+  });
+
   test('shutter labels', () {
     expect(shutterLabel(66667), '1/15');
     expect(shutterLabel(5000), '1/200');

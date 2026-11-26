@@ -129,6 +129,12 @@ class MockCameraLink extends CameraLink {
         if (q == null || q < 0 || q > 2) return CmdResult.bad;
         _status = s.copyWith(quality: q);
         return CmdResult.ok;
+      case final c when c.startsWith('night:'):
+        final n = int.tryParse(c.substring(6));
+        if (n == null || n < 0 || n > 2) return CmdResult.bad;
+        if (n > 0 && !s.digital) return CmdResult.blocked;
+        _status = s.copyWith(night: n, lock: 0);
+        return CmdResult.ok;
       case 'bkt:1':
       case 'bkt:0':
         if (!s.digital && cmd == 'bkt:1') return CmdResult.blocked;
