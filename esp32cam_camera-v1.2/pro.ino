@@ -171,6 +171,34 @@ void proLoop() {
   LOG.println("Pro: exposure / white balance locked");
 }
 
+// ---- What the sensor actually used (item 12): read back after each shot ----
+// OV2640 sensor bank (get_reg bank bit 0x100): AEC[15:10] = REG45[5:0], AEC[9:2] = REG10, AEC[1:0] =
+// REG04[1:0], in lines; GAIN = REG00: (b7+1)(b6+1)(b5+1)(b4+1)(1 + b3..0 / 16). ISO 100 = 1x, as
+// in iso:<n>. Times use EXP_LINE_US like exp:<us>, so they are as approximate as those.
+uint32_t lastExpUs = 0;   // 0 = not known (simulator, read failed)
+uint16_t lastIso   = 0;
+
+void proReadExposure() {
+  lastExpUs = 0;
+  lastIso = 0;
+#if !FEATURE_SIM
+  sensor_t* s = esp_camera_sensor_get();
+  if (!s || !s->get_reg) return;
+  int r45 = s->get_reg(s, 0x145, 0xFF), r10 = s->get_reg(s, 0x110, 0xFF), r04 = s->get_reg(s, 0x104, 0xFF);
+  int g = s->get_reg(s, 0x100, 0xFF);
+  if (r45 < 0 || r10 < 0 || r04 < 0 || g < 0) return;
+  long lines = ((long)(r45 & 0x3F) << 10) | ((long)r10 << 2) | (r04 & 0x03);
+  long lineUs = (long)EXP_LINE_US * 20000000L / (xclkHz > 0 ? xclkHz : 20000000L);
+  lastExpUs = (uint32_t)(lines * lineUs);
+  // gain x16, then ISO = gain x 100
+  long gain16 = (16 + (g & 0x0F));
+  for (int b = 4; b < 8; b++) if (g & (1 << b)) gain16 *= 2;
+  long iso = (gain16 * 100 + 8) / 16;
+  lastIso = (uint16_t)(iso > 65535 ? 65535 : iso);
+  LOG.printf("Exposure: %ld lines (~%lu us), gain reg 0x%02x (ISO ~%u)\n", lines, (unsigned long)lastExpUs, g, lastIso);
+#endif
+}
+
 // One shutter press with bracketing on: normal, one stop darker, one stop brighter. Manual shutter:
 // half / double the time. Auto: exposure compensation -2 / +2, with time for the AE to follow. A
 // locked exposure cannot be stepped, so then it is a single photo.

@@ -15,7 +15,7 @@ Power work is finished; its notes are in [power.md](power.md).
 | 8 | Analog extras: roll notes, "wait to develop" delay, double exposure on the phone. | later |
 | 9 | Battery % (needs an ADC pin or a fuel gauge, see power.md). | hardware |
 | 11 | **Pro mode** (digital): manual shutter (~1/2000–1/15 s) and ISO (100–3200), white balance presets, AE/AWB lock, bracketing (3 photos, −1/0/+1), JPEG quality fine / normal / basic. "Pro controls" on the Camera tab, quality in Camera settings. Shutter times come from `EXP_LINE_US` (an estimate): measure and adjust. | done (2026-11-26), verified on hardware |
-| 12 | Exposure info of each shot (actual shutter / gain) in the status and EXIF. | next |
+| 12 | **Exposure info of each shot**: the firmware reads the actual exposure and gain back from the sensor after every photo, writes ExposureTime + ISOSpeedRatings into the EXIF (kept through develop on the phone) and reports `lex`/`liso`; the status card shows "Last shot: 1/120 s · ISO 200". | done (2026-11-26) |
 | 13 | Night mode (lower frame rate for longer exposures). | to try |
 | 14 | Webcam / viewfinder over Wi-Fi: MJPEG `/stream` on the hotspot (browser, OBS, v4l2loopback; also the phone viewfinder of item 5). USB webcam / mass storage needs an ESP32-S3 board (no USB on the AI-Thinker). | later |
 | 10 | **Find my camera**: `find` → 8 s of short double flash pulses + red blink; flashlight button in the app bar. | done (2026-11-25) |

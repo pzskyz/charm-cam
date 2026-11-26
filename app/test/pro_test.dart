@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 import 'package:charm_cam_app/link/mock_camera.dart';
+import 'package:charm_cam_app/look/develop.dart';
+import 'package:charm_cam_app/look/film_look.dart';
+import 'package:image/image.dart' as img;
 import 'package:charm_cam_app/main.dart';
 import 'package:charm_cam_app/protocol.dart';
 import 'package:charm_cam_app/screens/camera_settings.dart';
@@ -48,6 +51,29 @@ void main() {
     final old = CamStatus.parse('{"v":3,"film":"","mode":"digital"}'.codeUnits)!;
     expect((old.expUs, old.iso, old.wb, old.lock, old.bracket, old.quality), (null, 0, -1, 0, false, 0));
     expect(proSummary(old), '');
+  });
+
+  test('exposure of the newest photo: status line, older firmware says nothing', () {
+    final s = CamStatus.parse('{"v":3,"film":"","mode":"digital","ex":0,"lex":8100,"liso":283}'.codeUnits)!;
+    expect((s.lastExpUs, s.lastIso), (8100, 283));
+    expect(lastShotLine(s), '1/120 s · ISO 283');
+    expect(lastShotLine(s.copyWith(lastExpUs: 66000)), '1/15 s · ISO 283');
+    expect(lastShotLine(s.copyWith(lastExpUs: 1000)), '1/1000 s · ISO 283');
+    expect(CamStatus.parse(s.toJson().codeUnits)!.lastExpUs, 8100);
+    expect(lastShotLine(CamStatus.parse('{"v":3,"film":"","mode":"digital"}'.codeUnits)!), '');
+  });
+
+  test('developing keeps shutter and ISO in the EXIF', () {
+    final src = img.Image(width: 40, height: 20)..clear(img.ColorRgb8(90, 120, 150));
+    src.exif.exifIfd['DateTimeOriginal'] = '2026:11:26 09:10:11';
+    src.exif.exifIfd[0x829A] = img.IfdValueRational(1, 250);
+    src.exif.exifIfd[0x8827] = img.IfdValueShort(400);
+    final out = developJpegSync(Uint8List.fromList(img.encodeJpg(src)), const FilmLook(), maxSide: 64)!;
+    final e = img.decodeJpgExif(out)!;
+    final r = e.exifIfd[0x829A]!.toRational();
+    expect((r.numerator, r.denominator), (1, 250));
+    expect(e.exifIfd[0x8827]?.toInt(), 400);
+    expect(e.exifIfd['DateTimeOriginal']?.toString(), '2026:11:26 09:10:11');
   });
 
   test('shutter labels', () {

@@ -252,7 +252,8 @@ class MockCameraLink extends CameraLink {
 
   CmdResult _capture(int frames, int total) {
     if (_status.digital) _addPhoto();
-    _status = _status.copyWith(frames: frames);
+    final ex = _status.expUs ?? 0, iso = _status.iso;
+    _status = _status.copyWith(frames: frames, lastExpUs: ex > 0 ? ex : 8333, lastIso: iso > 0 ? iso : 200);
     return CmdResult.ok;
   }
 

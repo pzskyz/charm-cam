@@ -259,7 +259,7 @@ static void writeJpegWithExif(File& file, const uint8_t* buf, size_t len, uint8_
   char dt[20], off[7];
   bool dated = clockStamp(dt, off);
   uint8_t seg[EXIF_APP1_MAX];
-  size_t n = buildExifApp1(seg, orientation, dated ? dt : nullptr, dated ? off : nullptr);
+  size_t n = buildExifApp1(seg, orientation, dated ? dt : nullptr, dated ? off : nullptr, lastExpUs, lastIso);
   file.write(buf, 2);                   // SOI marker (FF D8) — must come first
   file.write(seg, n);                   // EXIF APP1 segment
   file.write(buf + 2, len - 2);         // Rest of JPEG (everything after SOI)
@@ -305,6 +305,7 @@ String captureAndSave() {
     LOG.println("Frame capture failed");
     return "";
   }
+  proReadExposure();   // what the sensor used for this frame (EXIF, status)
   const uint8_t* frameBuf = fb->buf;
   size_t frameLen = fb->len;
 #endif

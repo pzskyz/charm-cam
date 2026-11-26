@@ -41,14 +41,16 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
   return Uint8List.fromList(img.encodeJpg(out, quality: quality));
 }
 
-/// Only the capture date/time survives a develop: the phone gallery sorts by it. The rest of the
-/// source EXIF is dropped (orientation is baked into the pixels; maker notes may not re-encode).
+/// Only the capture date/time (the phone gallery sorts by it) and the exposure (shutter, ISO) survive
+/// a develop. The rest of the source EXIF is dropped (orientation is baked into the pixels; maker
+/// notes may not re-encode).
 img.ExifData captureDateExif(img.ExifData src) {
   final out = img.ExifData();
   final dt = src.imageIfd[0x0132];
   if (dt != null) out.imageIfd[0x0132] = dt;
   if (src.containsKey('ifd0') && src.imageIfd.sub.containsKey('exif')) {
-    for (final tag in const [0x9003, 0x9004, 0x9010, 0x9011]) {   // DateTimeOriginal/Digitized, OffsetTime(Original)
+    // ExposureTime, ISO, DateTimeOriginal/Digitized, OffsetTime(Original)
+    for (final tag in const [0x829A, 0x8827, 0x9003, 0x9004, 0x9010, 0x9011]) {
       final v = src.exifIfd[tag];
       if (v != null) out.exifIfd[tag] = v;
     }

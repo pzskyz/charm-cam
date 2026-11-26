@@ -552,6 +552,7 @@ class _StatusCard extends StatelessWidget {
                 : '${f.name}: ${f.preset}${f.detail.isEmpty ? '' : '\n${f.detail}'}',
           'Flash ${s.flash ? 'on' : 'off'} · Wi-Fi ${s.wifi ? 'on' : 'off'}',
           if (sdSummary(s).state == SdState.ok) sdSummary(s).text,
+          if (lastShotLine(s).isNotEmpty) 'Last shot: ${lastShotLine(s)}',
           if (s.power >= 0)
             switch (s.power) {
               1 => 'Sensor off: starts with the next shot',

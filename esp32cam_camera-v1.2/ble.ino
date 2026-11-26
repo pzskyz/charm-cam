@@ -115,7 +115,7 @@ static void bleBuildStatus(String& out) {
   char b[512];
   snprintf(b, sizeof(b),
     "{\"v\":3,\"film\":\"%s\",\"mode\":\"%s\",\"fr\":%d,\"tot\":%d,\"dev\":%s,"
-    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"tmr\":%d,\"iv\":%d,\"ivc\":%d,\"ivn\":%d,\"fw\":\"%s\",\"ex\":%d,\"iso\":%d,\"wb\":%d,\"lck\":%d,\"bkt\":%d,\"q\":%d,\"res\":\"%s\"}",
+    "\"flash\":%s,\"flat\":%s,\"wifi\":%s,\"pair\":%s,\"bonds\":%d,\"sz\":\"%s\",\"szm\":\"%s\",\"ds\":%d,\"ids\":%d,\"pw\":%d,\"sdf\":%d,\"sdt\":%d,\"lkb\":%d,\"tmr\":%d,\"iv\":%d,\"ivc\":%d,\"ivn\":%d,\"fw\":\"%s\",\"ex\":%d,\"iso\":%d,\"wb\":%d,\"lck\":%d,\"bkt\":%d,\"q\":%d,\"lex\":%lu,\"liso\":%u,\"res\":\"%s\"}",
     digitalMode ? digitalFilm.c_str() : rollFilm.c_str(),
     digitalMode ? "digital" : "analog",
     digitalMode ? photoCount : rollFrames,
@@ -139,7 +139,7 @@ static void bleBuildStatus(String& out) {
     intervalCount,
     intervalTotal,
     FW_VERSION,
-    proExpUs, proIso, proWb, proLockStatus(), proBracket ? 1 : 0, jpegQ,
+    proExpUs, proIso, proWb, proLockStatus(), proBracket ? 1 : 0, jpegQ, (unsigned long)lastExpUs, (unsigned)lastIso,
     bleLastResult.c_str());
   out = b;
 }
