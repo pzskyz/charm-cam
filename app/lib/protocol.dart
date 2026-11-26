@@ -61,6 +61,8 @@ class CamStatus {
   final int? expUs;
   final int iso, wb, lock, quality;
   final bool bracket;
+  /// What the sensor used for the newest photo: shutter in µs (approximate) and ISO; 0 = not known.
+  final int lastExpUs, lastIso;
   final CmdResult res;
 
   const CamStatus({
@@ -93,6 +95,8 @@ class CamStatus {
     this.lock = 0,
     this.bracket = false,
     this.quality = 0,
+    this.lastExpUs = 0,
+    this.lastIso = 0,
     this.res = CmdResult.ok,
   });
 
@@ -134,6 +138,8 @@ class CamStatus {
         lock: j['lck'] as int? ?? 0,
         bracket: (j['bkt'] as int? ?? 0) != 0,
         quality: j['q'] as int? ?? 0,
+        lastExpUs: j['lex'] as int? ?? 0,
+        lastIso: j['liso'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -166,6 +172,8 @@ class CamStatus {
         'ivn': intervalTotal,
         if (firmware.isNotEmpty) 'fw': firmware,
         if (expUs != null) ...{'ex': expUs, 'iso': iso, 'wb': wb, 'lck': lock, 'bkt': bracket ? 1 : 0, 'q': quality},
+        if (lastExpUs > 0) 'lex': lastExpUs,
+        if (lastIso > 0) 'liso': lastIso,
         'res': res.name,
       });
 
@@ -199,6 +207,8 @@ class CamStatus {
     int? lock,
     bool? bracket,
     int? quality,
+    int? lastExpUs,
+    int? lastIso,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -231,6 +241,8 @@ class CamStatus {
         lock: lock ?? this.lock,
         bracket: bracket ?? this.bracket,
         quality: quality ?? this.quality,
+        lastExpUs: lastExpUs ?? this.lastExpUs,
+        lastIso: lastIso ?? this.lastIso,
         res: res ?? this.res,
       );
 }
@@ -371,3 +383,17 @@ String proSummary(CamStatus s) => [
       if (s.lock == 1) 'locking…',
       if (s.bracket) 'Bracketing',
     ].join(' · ');
+
+/// "1/120 s · ISO 400" for the newest photo, '' when the camera does not say.
+String lastShotLine(CamStatus s) => [
+      if (s.lastExpUs > 0) '${s.lastExpUs >= 500000 ? (s.lastExpUs / 1000000).toStringAsFixed(1) : shutterLabel(_nearestStop(s.lastExpUs))} s',
+      if (s.lastIso > 0) 'ISO ${s.lastIso}',
+    ].join(' · ');
+
+/// Measured times are not round: show them like a camera would, 1/N with N rounded to 2 digits.
+int _nearestStop(int us) {
+  final n = 1000000 / us;
+  if (n < 10) return (1000000 / n.round()).round();
+  final mag = n < 100 ? 1 : n < 1000 ? 10 : 100;
+  return (1000000 / ((n / mag).round() * mag)).round();
+}
