@@ -1,6 +1,9 @@
 # Name,   Type, SubType, Offset,  Size, Flags
+# 4 MB flash. Two OTA slots of 1.875 MB (firmware 1.7.1+; was 1.5 MB, which left ~46 KB free).
+# nvs keeps its offset and size, so settings, rolls and BLE bonds survive the change.
+# A partition table cannot change over OTA: flash over USB once after changing this file.
 nvs,      data, nvs,     0x9000,  0x5000,
 otadata,  data, ota,     0xe000,  0x2000,
-app0,     app,  ota_0,   0x10000, 0x180000,
-app1,     app,  ota_1,   0x190000,0x180000,
-spiffs,   data, spiffs,  0x310000,0x20000,
+app0,     app,  ota_0,   0x10000, 0x1E0000,
+app1,     app,  ota_1,   0x1F0000,0x1E0000,
+spiffs,   data, spiffs,  0x3D0000,0x20000,

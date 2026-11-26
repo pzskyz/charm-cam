@@ -233,7 +233,8 @@ Film looks are defined in firmware (`films.h`) and applied by the camera itself,
 
     arduino-cli compile -b esp32:esp32:esp32cam esp32cam_camera-v1.2
 
-The sketch ships its own `partitions.csv` (two 1.5 MB app slots for OTA). Do **not** build
+The sketch ships its own `partitions.csv` (two 1.875 MB app slots for OTA since firmware 1.7.1; earlier
+builds had 1.5 MB slots: a camera still on that table needs one USB flash, OTA cannot change it). Do **not** build
 with `PartitionScheme=min_spiffs`: on the AI-Thinker board that layout left the 4 MB PSRAM
 unrecognised at boot (measured: `psramFound()` was false), which capped photos at 640x480.
 With this layout PSRAM is found and the app offers sizes up to 1600x1200.
