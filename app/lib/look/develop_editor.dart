@@ -58,6 +58,8 @@ class DevelopEditor extends StatelessWidget {
         _s('Grain', l.grain, 0, 1, (v) => onChanged(l.copyWith(grain: v))),
         _s('Grain size', l.grainSize, 0, 1, (v) => onChanged(l.copyWith(grainSize: v))),
         _s('Vignette', l.vignette, 0, 1, (v) => onChanged(l.copyWith(vignette: v))),
+        _s('Light leak', l.leak, 0, 1, (v) => onChanged(l.copyWith(leak: v))),
+        _s('Dust & scratches', l.dust, 0, 1, (v) => onChanged(l.copyWith(dust: v))),
       ]),
     ]);
   }

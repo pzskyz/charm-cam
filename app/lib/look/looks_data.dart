@@ -83,7 +83,7 @@ final Map<String, FilmLook> defaultLooks = {
     vignette: 0.25, grain: 0.10,
   ),
   // Lomo: crushed, saturated, heavy vignette, cross-colour curves
-  'lomo': FilmLook(
+  'lomo': FilmLook(leak: 0.35, dust: 0.10, 
     contrast: 0.45, saturation: 0.30, vibrance: 0.1, temp: 0.08, fade: 0.06,
     curveR: const [Pt(0, 0.02), Pt(0.5, 0.52), Pt(1, 1)],
     curveG: const [Pt(0, 0), Pt(0.5, 0.48), Pt(1, 0.98)],
@@ -97,7 +97,7 @@ final Map<String, FilmLook> defaultLooks = {
     grain: 0.42, grainSize: 0.4, vignette: 0.20,
   ),
   // Polaroid-ish: faded, magenta-warm, teal shadows, yellow highlights
-  'polaroid': FilmLook(
+  'polaroid': FilmLook(leak: 0.20, 
     fade: 0.30, contrast: -0.12, saturation: -0.08, temp: 0.14, tint: 0.20, shadows: 0.15,
     bands: _b([[0, .05], [0, .05], [0, .10], [0, -.15], [0, .05], [0, .10], [0, 0], [0, .1]]),
     shadowTint: 0x1F5A5A, shadowAmt: 0.28, highlightTint: 0xFFE9A8, highlightAmt: 0.22,
@@ -113,7 +113,7 @@ final Map<String, FilmLook> defaultLooks = {
     grain: 0.25, vignette: 0.20,
   ),
   // Faded vintage colour
-  'faded': FilmLook(
+  'faded': FilmLook(dust: 0.25, 
     fade: 0.50, contrast: -0.18, saturation: -0.15, temp: 0.20,
     shadowTint: 0x2F6A6A, shadowAmt: 0.18, highlightTint: 0xF5E6C8, highlightAmt: 0.18,
     grain: 0.30, vignette: 0.22,
@@ -125,7 +125,7 @@ final Map<String, FilmLook> defaultLooks = {
     shadowTint: 0x0A2A5C, shadowAmt: 0.95, highlightTint: 0x9ECBFF, highlightAmt: 0.65,
     grain: 0.28, vignette: 0.15,
   ),
-  'redscale': FilmLook(
+  'redscale': FilmLook(leak: 0.30, 
     mono: true, contrast: 0.30, saturation: 0,
     shadowTint: 0x6A0A00, shadowAmt: 0.95, highlightTint: 0xFFA030, highlightAmt: 0.85, balance: -0.1,
     grain: 0.35, vignette: 0.25,
@@ -135,7 +135,7 @@ final Map<String, FilmLook> defaultLooks = {
     shadowTint: 0x3B2410, shadowAmt: 0.90, highlightTint: 0xE6C79A, highlightAmt: 0.80,
     grain: 0.25, vignette: 0.25,
   ),
-  'sepiasoft': FilmLook(
+  'sepiasoft': FilmLook(dust: 0.35, 
     mono: true, contrast: -0.10, fade: 0.30,
     shadowTint: 0x4A3220, shadowAmt: 0.65, highlightTint: 0xF0DCC0, highlightAmt: 0.65,
     grain: 0.20, vignette: 0.15,

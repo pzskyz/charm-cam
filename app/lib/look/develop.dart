@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'date_stamp.dart';
@@ -16,7 +17,8 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
     int maxSide = 4096,
     double strength = 1.0,
     Geometry geometry = Geometry.identity,
-    bool dateStamp = false}) {
+    bool dateStamp = false,
+    int? accidentSeed}) {
   final img.Image? decoded;
   try {
     decoded = img.decodeImage(jpeg);
@@ -34,7 +36,7 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
   }
   upright = upright.convert(numChannels: 4);
   final px = Uint8List.fromList(upright.toUint8List());
-  if (look != null) applyFilmLook(px, upright.width, upright.height, look, seed: seed, strength: strength);
+  if (look != null) applyFilmLook(px, upright.width, upright.height, look, seed: seed, strength: strength, accidentSeed: accidentSeed);
   if (when != null) drawDateStamp(px, upright.width, upright.height, when);
   final out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4)
     ..exif = captureDateExif(decoded.exif);
@@ -66,7 +68,17 @@ class _Job {
   final bool dateStamp;
 }
 
-Uint8List? _run(_Job j) => developJpegSync(j.jpeg, j.look, seed: j.seed, dateStamp: j.dateStamp);
+// Batch develop (sync, Wi-Fi transfer): each photo gets its own light leak / dust placement.
+Uint8List? _run(_Job j) => developJpegSync(j.jpeg, j.look, seed: j.seed, dateStamp: j.dateStamp, accidentSeed: photoSeed(j.jpeg));
+
+/// A cheap fingerprint of a JPEG, stable for the same file.
+int photoSeed(Uint8List b) {
+  var h = b.length;
+  for (var i = 0; i < b.length; i += math.max(1, b.length ~/ 64)) {
+    h = (h * 31 + b[i]) & 0x3FFFFFFF;
+  }
+  return h;
+}
 
 /// Same as [developJpegSync] but off the UI thread.
 Future<Uint8List?> developJpeg(Uint8List jpeg, FilmLook? look, {int seed = 7, bool dateStamp = false}) =>

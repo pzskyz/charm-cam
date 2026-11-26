@@ -7,9 +7,12 @@ import 'film_look.dart';
 /// black & white mix OR colour (saturation / vibrance / 8 colour bands) ->
 /// split toning -> vignette -> grain.
 /// [strength] 0..1 blends the result with the untouched photo (preset intensity).
-void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7, double strength = 1.0}) {
+/// [accidentSeed] places the light leak and the dust (default [seed]): give each photo its own so a
+/// roll does not repeat the same leak.
+void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7, double strength = 1.0, int? accidentSeed}) {
   final k = strength.clamp(0.0, 1.0);
   if (k == 0) return;
+  final leak = L.leak > 0 ? _Leak(accidentSeed ?? seed, L.leak) : null;
   final lutR = Uint8List(256), lutG = Uint8List(256), lutB = Uint8List(256);
   _buildLuts(L, lutR, lutG, lutB);
 
@@ -132,6 +135,15 @@ void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7, double
         r *= ff; g *= ff; b *= ff;
       }
 
+      if (leak != null) {
+        final a = leak.at(x * invW, y * invH);
+        if (a > 0.002) {   // screen blend: light adds up
+          r = 1 - (1 - r) * (1 - leak.r * a);
+          g = 1 - (1 - g) * (1 - leak.g * a);
+          b = 1 - (1 - b) * (1 - leak.b * a);
+        }
+      }
+
       if (grainAmt > 0) {
         final yl = 0.299 * r + 0.587 * g + 0.114 * b;
         final mid = 1 - (2 * yl - 1) * (2 * yl - 1) * 0.6;
@@ -147,6 +159,88 @@ void applyFilmLook(Uint8List px, int w, int h, FilmLook L, {int seed = 7, double
         px[i] = (o0 + (_b8(r) - o0) * k).round();
         px[i + 1] = (o1 + (_b8(g) - o1) * k).round();
         px[i + 2] = (o2 + (_b8(b) - o2) * k).round();
+      }
+    }
+  }
+  if (L.dust > 0) applyDust(px, w, h, L.dust * k, accidentSeed ?? seed);
+}
+
+/// One light leak: a warm glow coming in from an edge of the frame.
+class _Leak {
+  _Leak(int seed, double amount) {
+    final rnd = math.Random(seed * 7919 + 13);
+    edge = rnd.nextInt(4);
+    pos = 0.15 + rnd.nextDouble() * 0.7;
+    spread = 0.18 + rnd.nextDouble() * 0.3;
+    depth = 0.10 + rnd.nextDouble() * 0.18 + amount * 0.12;
+    const palette = [
+      [1.0, 0.42, 0.08], // orange
+      [1.0, 0.18, 0.12], // red
+      [1.0, 0.30, 0.50], // magenta
+      [1.0, 0.68, 0.22], // amber
+    ];
+    final c = palette[rnd.nextInt(palette.length)];
+    r = c[0];
+    g = c[1];
+    b = c[2];
+    amt = amount * 0.95;
+  }
+  late final int edge;
+  late final double pos, spread, depth, r, g, b, amt;
+
+  /// Strength 0..1 at normalised (u, v).
+  double at(double u, double v) {
+    final (along, inward) = switch (edge) { 0 => (v, u), 1 => (v, 1 - u), 2 => (u, v), _ => (u, 1 - v) };
+    final da = (along - pos) / spread;
+    return amt * math.exp(-inward / depth) * math.exp(-0.5 * da * da);
+  }
+}
+
+/// Dust specks (mostly light: dust on the negative prints white) and a few long scratches.
+void applyDust(Uint8List px, int w, int h, double amount, int seed) {
+  if (amount <= 0) return;
+  final rnd = math.Random(seed * 104729 + 7);
+  final scale = math.max(1.0, w / 900);
+  final specks = (amount * 45 + amount * 60 * w * h / 1e6).round();
+  for (var s = 0; s < specks; s++) {
+    final cx = rnd.nextDouble() * w, cy = rnd.nextDouble() * h;
+    final rad = scale * (0.5 + rnd.nextDouble() * rnd.nextDouble() * 3.0);
+    final light = rnd.nextDouble() < 0.75;
+    final a = (0.35 + rnd.nextDouble() * 0.5) * amount.clamp(0.3, 1.0);
+    final r0 = rad.ceil() + 1;
+    for (var y = (cy - r0).floor(); y <= cy + r0; y++) {
+      if (y < 0 || y >= h) continue;
+      for (var x = (cx - r0).floor(); x <= cx + r0; x++) {
+        if (x < 0 || x >= w) continue;
+        final d = math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+        final f = (1 - d / rad).clamp(0.0, 1.0) * a;
+        if (f <= 0) continue;
+        final i = (y * w + x) * 4;
+        for (var c = 0; c < 3; c++) {
+          final v = px[i + c];
+          px[i + c] = light ? (v + (255 - v) * f).round() : (v * (1 - f * 0.8)).round();
+        }
+      }
+    }
+  }
+  final scratches = (amount * 3.2).floor();
+  for (var s = 0; s < scratches; s++) {
+    var x = rnd.nextDouble() * w;
+    final y0 = (rnd.nextDouble() * h * 0.5).floor();
+    final y1 = math.min(h, y0 + (h * (0.3 + rnd.nextDouble() * 0.7)).floor());
+    final drift = (rnd.nextDouble() - 0.5) * 0.15;
+    final a = 0.18 + 0.22 * amount;
+    for (var y = y0; y < y1; y++) {
+      x += drift;
+      final xi = x.floor();
+      for (var dx = 0; dx < scale.ceil(); dx++) {
+        final xx = xi + dx;
+        if (xx < 0 || xx >= w) continue;
+        final i = (y * w + xx) * 4;
+        for (var c = 0; c < 3; c++) {
+          final v = px[i + c];
+          px[i + c] = (v + (255 - v) * a).round();
+        }
       }
     }
   }

@@ -56,6 +56,8 @@ class FilmLook {
   // Texture
   final double grain, grainSize; // 0..1, 0..1
   final double vignette; // 0..1
+  // Film accidents: a light leak from one edge, dust specks and scratches (placed per photo)
+  final double leak, dust; // 0..1
 
   const FilmLook({
     this.exposure = 0,
@@ -83,6 +85,8 @@ class FilmLook {
     this.grain = 0,
     this.grainSize = 0.3,
     this.vignette = 0,
+    this.leak = 0,
+    this.dust = 0,
   });
 
   static const _zeroBands = [Band(), Band(), Band(), Band(), Band(), Band(), Band(), Band()];
@@ -98,7 +102,7 @@ class FilmLook {
     int? shadowTint, double? shadowAmt, int? highlightTint, double? highlightAmt, double? balance,
     bool? mono, double? mixR, double? mixG, double? mixB,
     List<Pt>? curveR, List<Pt>? curveG, List<Pt>? curveB,
-    double? grain, double? grainSize, double? vignette,
+    double? grain, double? grainSize, double? vignette, double? leak, double? dust,
   }) =>
       FilmLook(
         exposure: exposure ?? this.exposure, contrast: contrast ?? this.contrast,
@@ -111,6 +115,7 @@ class FilmLook {
         mixR: mixR ?? this.mixR, mixG: mixG ?? this.mixG, mixB: mixB ?? this.mixB,
         curveR: curveR ?? this.curveR, curveG: curveG ?? this.curveG, curveB: curveB ?? this.curveB,
         grain: grain ?? this.grain, grainSize: grainSize ?? this.grainSize, vignette: vignette ?? this.vignette,
+        leak: leak ?? this.leak, dust: dust ?? this.dust,
       );
 
   /// Blend of [a] (t = 0) and [b] (t = 1), for mixing two presets.
@@ -133,6 +138,7 @@ class FilmLook {
       mixR: f(a.mixR, b.mixR), mixG: f(a.mixG, b.mixG), mixB: f(a.mixB, b.mixB),
       curveR: near.curveR, curveG: near.curveG, curveB: near.curveB,
       grain: f(a.grain, b.grain), grainSize: f(a.grainSize, b.grainSize), vignette: f(a.vignette, b.vignette),
+      leak: f(a.leak, b.leak), dust: f(a.dust, b.dust),
     );
   }
 
@@ -150,6 +156,8 @@ class FilmLook {
         'cr': [for (final p in curveR) [p.x, p.y]], 'cg': [for (final p in curveG) [p.x, p.y]],
         'cb': [for (final p in curveB) [p.x, p.y]],
         'gr': grain, 'gs': grainSize, 'vg': vignette,
+        if (leak != 0) 'lk': leak,
+        if (dust != 0) 'du': dust,
       };
 
   String toJson() => jsonEncode(toMap());
@@ -171,6 +179,7 @@ class FilmLook {
       mono: (m['mo'] as bool?) ?? false, mixR: mx[0], mixG: mx[1], mixB: mx[2],
       curveR: _pts(m['cr']), curveG: _pts(m['cg']), curveB: _pts(m['cb']),
       grain: _d(m, 'gr', 0), grainSize: _d(m, 'gs', 0.3), vignette: _d(m, 'vg', 0),
+      leak: _d(m, 'lk', 0), dust: _d(m, 'du', 0),
     );
   }
 
@@ -190,6 +199,7 @@ class FilmLook {
       mono: mono, mixR: c(mixR, -2, 2), mixG: c(mixG, -2, 2), mixB: c(mixB, -2, 2),
       curveR: pts(curveR), curveG: pts(curveG), curveB: pts(curveB),
       grain: c(grain, 0, 1), grainSize: c(grainSize, 0, 1), vignette: c(vignette, 0, 1),
+      leak: c(leak, 0, 1), dust: c(dust, 0, 1),
     );
   }
 
