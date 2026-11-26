@@ -22,6 +22,7 @@ import 'presets.dart';
 import 'transfer.dart';
 import 'viewfinder.dart';
 import '../store/roll_journal.dart';
+import '../transfer/shot_feedback.dart';
 import '../ui/roll_note_dialog.dart';
 import '../transfer/live_view.dart';
 import '../transfer/wifi_joiner.dart';
@@ -46,7 +47,9 @@ class HomeScreen extends StatefulWidget {
     this.album,
     this.liveFactory,
     this.journal,
+    this.feedback,
   });
+  final ShotFeedback? feedback;
   final RollJournal? journal;
   final LiveViewFactory? liveFactory;
   final PhotoAlbum? album;
@@ -69,6 +72,43 @@ class _HomeScreenState extends State<HomeScreen> {
   int tab = 0;
 
   CameraLink get link => widget.link;
+  String? _shownSaved;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.sync?.addListener(_onSync);
+  }
+
+  @override
+  void dispose() {
+    widget.sync?.removeListener(_onSync);
+    super.dispose();
+  }
+
+  /// A small preview of each photo as soon as it is in the gallery.
+  void _onSync() {
+    final s = widget.sync!;
+    final name = s.lastSavedName, jpeg = s.lastSavedJpeg;
+    if (name == null || jpeg == null || name == _shownSaved || !mounted) return;
+    _shownSaved = name;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        key: const Key('saved-preview'),
+        duration: const Duration(seconds: 3),
+        content: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.memory(jpeg, height: 56, width: 56, fit: BoxFit.cover, cacheHeight: 112,
+                errorBuilder: (_, _, _) => const SizedBox(width: 56, height: 56)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text('$name saved to the gallery')),
+        ]),
+        action: SnackBarAction(label: 'Open', onPressed: () => setState(() => tab = 1)),
+      ));
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -96,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(index: tab, children: [
             switch (link.state) {
               LinkState.connected => _Connected(
-                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory, journal: widget.journal),
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory, journal: widget.journal, feedback: widget.feedback),
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
@@ -173,7 +213,8 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory, this.journal});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory, this.journal, this.feedback});
+  final ShotFeedback? feedback;
   final RollJournal? journal;
   final LiveViewFactory? liveFactory;
   final SyncController? sync;
@@ -261,6 +302,7 @@ class _Connected extends StatelessWidget {
             .push(MaterialPageRoute<void>(builder: (_) => CameraSettingsScreen(link: link))),
       ),
       if (sync != null) _SyncTile(sync: sync!),
+      if (feedback != null) _FeedbackTile(f: feedback!),
       const Divider(),
       Text('Film', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -553,6 +595,25 @@ class _RollTile extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall),
           ]);
         },
+      );
+}
+
+/// Vibrate / click on the phone when the camera takes a photo.
+class _FeedbackTile extends StatelessWidget {
+  const _FeedbackTile({required this.f});
+  final ShotFeedback f;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: f,
+        builder: (_, _) => Row(children: [
+          const Icon(Icons.vibration, size: 20),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('When the camera shoots')),
+          FilterChip(key: const Key('fb-haptic'), label: const Text('Vibrate'), selected: f.haptic, onSelected: f.setHaptic),
+          const SizedBox(width: 6),
+          FilterChip(key: const Key('fb-sound'), label: const Text('Click'), selected: f.sound, onSelected: f.setSound),
+        ]),
       );
 }
 

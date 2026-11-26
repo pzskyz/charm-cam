@@ -17,6 +17,7 @@ import 'store/roll_journal.dart';
 import 'transfer/download_log.dart';
 import 'transfer/geotag.dart';
 import 'transfer/live_view.dart';
+import 'transfer/shot_feedback.dart';
 import 'transfer/photo_album.dart';
 import 'transfer/sync_controller.dart';
 import 'screens/home.dart';
@@ -48,6 +49,7 @@ Future<void> main() async {
       link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp, geotag: _useMock ? null : geotag)
     ..start();
   journal.attach(link);
+  final feedback = ShotFeedback(prefs)..attach(link);
   if (!_useMock) {
     link.autoConnect();
     AppLifecycleListener(onResume: link.autoConnect);
@@ -64,6 +66,7 @@ Future<void> main() async {
         transferFactory: (l) => TransferController(
             link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp, journal: journal),
         journal: journal,
+        feedback: feedback,
         liveFactory: (l) => LiveViewController(link: l, joiner: NoopWifiJoiner(), open: mockLiveStream),
       )
     : CharmCamApp(
@@ -77,6 +80,7 @@ Future<void> main() async {
         transferFactory: (l) => TransferController(
             link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp, geotag: geotag, journal: journal),
         journal: journal,
+        feedback: feedback,
       ));
 }
 
@@ -100,7 +104,9 @@ class CharmCamApp extends StatelessWidget {
     this.album,
     this.liveFactory,
     this.journal,
+    this.feedback,
   });
+  final ShotFeedback? feedback;
   final RollJournal? journal;
   final PhotoAlbum? album;
   final SyncController? sync;
@@ -123,6 +129,7 @@ class CharmCamApp extends StatelessWidget {
     PhotoSaver? saver,
     LiveViewFactory? liveFactory,
     RollJournal? journal,
+    ShotFeedback? feedback,
   }) {
     final l = looks ?? LookStore();
     return CharmCamApp._(
@@ -139,6 +146,7 @@ class CharmCamApp extends StatelessWidget {
       saver: saver ?? GallerySaver(),
       liveFactory: liveFactory,
       journal: journal,
+      feedback: feedback,
     );
   }
   final CameraLink link;
@@ -155,6 +163,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver, liveFactory: liveFactory, journal: journal),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver, liveFactory: liveFactory, journal: journal, feedback: feedback),
       );
 }

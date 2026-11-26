@@ -42,7 +42,7 @@ the hardware, then merge. Phase A first (it makes everything after it safer), th
 | 20 | **Light leaks, dust & scratches** | New develop layers in FilmLook (leak strength / colour / seed, dust amount): procedural, seeded per photo so a roll varies; sliders in the photo editor and the preset editor; a few film presets get a light default. | — | planned |
 | 21 | **Timelapse → video** | Gallery: select an interval run (or any photos) → MP4 (Android MediaCodec / MediaMuxer through MainActivity.kt, 10–30 fps, 720p) or GIF fallback; date stamp optional. | — | planned |
 | 22 | **Burst → GIF ("boomerang")** | Firmware `burst:<n>` (4–6 frames at VGA as fast as the SD allows, one file each, names `burst_<seq>_<i>`); app: Burst chip, then auto-builds a looping GIF / MP4 (forward + back) from the frames. | — | planned |
-| 23 | **Shutter feedback on the phone** | When the status shows a new photo: haptic tick + optional shutter sound, and a small toast with the thumbnail once synced (tap → open). Switch in the Camera tab. | — | planned |
+| 23 | **Shutter feedback on the phone** | When the status shows a new photo: haptic tick + optional shutter sound, and a small toast with the thumbnail once synced (tap → open). Switch in the Camera tab. | — | done (2026-11-26): Vibrate / Click chips, preview snackbar with Open |
 
 Order: 15 → 16 → 17 → 18 → 23 → 19 → 20 → 22 → 21 (small and safe first, the video export last).
 

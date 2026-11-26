@@ -59,6 +59,10 @@ class SyncController extends ChangeNotifier {
 
   int pending = 0, saved = 0;
 
+  /// The newest photo saved to the gallery (what the phone stored) and its name, for a quick preview.
+  Uint8List? lastSavedJpeg;
+  String? lastSavedName;
+
   /// The camera's loose photos as of the last list (empty until connected).
   List<PhotoRef> cameraPhotos = const [];
 
@@ -294,6 +298,8 @@ class SyncController extends ChangeNotifier {
     await saver.save(out, base);
     await log.add(PhotoRef('', p.name), bytes.length);
     saved++;
+    lastSavedJpeg = out;
+    lastSavedName = base;
     if (!cameraPhotos.any((c) => c.name == p.name)) cameraPhotos = [...cameraPhotos, PhotoRef('', p.name, bytes.length)];
     failed.remove(p.name);
     error = null;
