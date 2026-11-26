@@ -133,7 +133,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.6.0"
+#define FW_VERSION "1.7.0"
 
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
 // Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
@@ -154,6 +154,13 @@
 // Live view / webcam (stream.ino), port 81 on the hotspot. Size index as PHOTO_SIZE_ID (1 = VGA).
 #define STREAM_SIZE_DEFAULT  1
 #define STREAM_JPEG_QUALITY  12        // smaller frames = more frames per second over Wi-Fi
+// Battery level (battery.ino). A MAX17048 fuel gauge on the camera bus is found by itself; a
+// divider needs a free ADC pin (none on a stock AI-Thinker: e.g. GPIO33 after removing the red LED).
+#ifndef BATTERY_ADC_PIN
+#define BATTERY_ADC_PIN      -1
+#endif
+#define BATTERY_DIVIDER_X100 200       // 100k / 100k divider: battery = pin voltage x 2
+#define BATTERY_READ_MS      30000UL
 #define NIGHT_XCLK_MHZ       5         // night mode sensor clock (the idle clock: known to keep streaming)
 #define PRO_LOCK_SETTLE_MS   1500      // AE/AWB lock: let auto exposure settle this long after a wake
 

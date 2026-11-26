@@ -3,6 +3,7 @@ import '../link/camera_link.dart';
 import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
+import '../store/roll_journal.dart';
 import 'download_log.dart';
 import 'geotag.dart';
 import 'photo_saver.dart';
@@ -23,7 +24,11 @@ class TransferController extends ChangeNotifier {
     this.downloaded,
     this.stamp,
     this.geotag,
+    this.journal,
   });
+
+  /// Roll notes (into the EXIF description) and the lab wait (null: no such options).
+  final RollJournal? journal;
 
   /// Add the phone's position to photos taken just now (null: no such option).
   final GeotagPref? geotag;
@@ -167,6 +172,8 @@ class TransferController extends ChangeNotifier {
             }
           }
           if (geotag != null) out = await geotag!.apply(out);
+          final note = journal?.note(p.dir) ?? '';
+          if (note.isNotEmpty) out = withDescription(out, note) ?? out;
           await saver.save(out, p.dir.isEmpty ? base : '${p.dir}_$base');
           await downloaded?.add(p, p.size ?? bytes.length);
         } catch (e) {

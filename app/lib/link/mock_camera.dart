@@ -13,7 +13,7 @@ class MockCameraLink extends CameraLink {
 
   final Duration latency;
   LinkState _state = LinkState.disconnected;
-  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10, sdFreeMb: 7420, sdTotalMb: 7580, lastKb: 0, expUs: 0);
+  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10, sdFreeMb: 7420, sdTotalMb: 7580, lastKb: 0, expUs: 0, rollCount: 0, battery: 76, batteryMv: 3920);
   late List<FilmParams> _presets = [for (final f in factoryFilms) f.factory];
   Timer? _wifiTimer;
   bool _wifiPassIssued = false;
@@ -84,7 +84,7 @@ class MockCameraLink extends CameraLink {
       if (s.digital || s.film.isEmpty || s.developed || s.frames == 0) {
         return CmdResult.blocked;
       }
-      _status = s.copyWith(frames: 0, developed: false); // fresh roll, same film
+      _status = s.copyWith(frames: 0, developed: false, rollCount: (s.rollCount ?? 0) + 1); // fresh roll, same film
       return CmdResult.ok;
     }
     if (cmd.startsWith('film:')) {

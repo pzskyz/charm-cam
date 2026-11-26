@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../presets/preset_store.dart';
 import '../transfer/photo_saver.dart';
 import '../ui/brand.dart';
+import 'double_exposure_screen.dart';
 import 'export_history.dart';
 import 'photo_edit_screen.dart';
 import 'photo_picker.dart';
@@ -63,6 +64,13 @@ class _DevelopTabState extends State<DevelopTab> {
       label: const Text('Choose photo'),
       onPressed: _choose,
     );
+    final dx = IconButton(
+      key: const Key('double-exposure'),
+      tooltip: 'Double exposure',
+      icon: const Icon(Icons.join_full_outlined),
+      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => DoubleExposureScreen(picker: widget.picker, saver: widget.saver))),
+    );
     if (list.isEmpty) {
       return Center(
         child: Padding(
@@ -78,6 +86,14 @@ class _DevelopTabState extends State<DevelopTab> {
             ),
             const SizedBox(height: 24),
             choose,
+            const SizedBox(height: 8),
+            TextButton.icon(
+              key: const Key('double-exposure-big'),
+              icon: const Icon(Icons.join_full_outlined),
+              label: const Text('Double exposure'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => DoubleExposureScreen(picker: widget.picker, saver: widget.saver))),
+            ),
           ]),
         ),
       );
@@ -87,6 +103,7 @@ class _DevelopTabState extends State<DevelopTab> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Row(children: [
           Expanded(child: Text('Developed photos (${list.length})', style: Theme.of(context).textTheme.titleMedium)),
+          dx,
           choose,
         ]),
       ),

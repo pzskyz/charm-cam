@@ -183,6 +183,11 @@ extern int camWarmFrames;
 void sensorWake();
 extern bool cameraIdleOff;
 
+// battery.ino
+void batteryInit();
+void batteryLoop();
+extern int batteryPct, batteryMv;
+
 // power.ino
 void powerNoteActivity();
 void powerLoop();
@@ -290,6 +295,7 @@ void setup() {
   }
   loadRollState();
   applyCurrentFilmLook();  // restore film look without needing the web UI
+  batteryInit();           // fuel gauge on the camera bus, if fitted
   LOG.println(">> STEP 3 OK");
   BOOT_STEP(5);            // camera init finished
 
@@ -330,5 +336,6 @@ void loop() {
   sdSpaceLoop();
   timerLoop();
   proLoop();
+  batteryLoop();
   powerLoop();
 }

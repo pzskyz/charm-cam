@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'develop/export_history.dart';
 import 'presets/preset_store.dart';
 import 'store/catalog.dart';
+import 'store/roll_journal.dart';
 import 'transfer/download_log.dart';
 import 'transfer/geotag.dart';
 import 'transfer/live_view.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
   final catalog = CatalogRepo(HttpCatalogSource(), prefs);
   final downloads = DownloadLog(prefs);
   final stamp = DateStampPref(prefs);
+  final journal = RollJournal(prefs);
   final geotag = GeotagPref(AndroidLocation(), prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
   final CameraLink link = _useMock ? MockCameraLink() : BleCameraLink(prefs: prefs);
@@ -45,6 +47,7 @@ Future<void> main() async {
   final sync = SyncController(
       link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp, geotag: _useMock ? null : geotag)
     ..start();
+  journal.attach(link);
   if (!_useMock) {
     link.autoConnect();
     AppLifecycleListener(onResume: link.autoConnect);
@@ -59,7 +62,8 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp),
+            link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp, journal: journal),
+        journal: journal,
         liveFactory: (l) => LiveViewController(link: l, joiner: NoopWifiJoiner(), open: mockLiveStream),
       )
     : CharmCamApp(
@@ -71,7 +75,8 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp, geotag: geotag),
+            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp, geotag: geotag, journal: journal),
+        journal: journal,
       ));
 }
 
@@ -94,7 +99,9 @@ class CharmCamApp extends StatelessWidget {
     this.sync,
     this.album,
     this.liveFactory,
+    this.journal,
   });
+  final RollJournal? journal;
   final PhotoAlbum? album;
   final SyncController? sync;
   final CatalogRepo? catalog;
@@ -115,6 +122,7 @@ class CharmCamApp extends StatelessWidget {
     PhotoPicker? picker,
     PhotoSaver? saver,
     LiveViewFactory? liveFactory,
+    RollJournal? journal,
   }) {
     final l = looks ?? LookStore();
     return CharmCamApp._(
@@ -130,6 +138,7 @@ class CharmCamApp extends StatelessWidget {
       picker: picker ?? AndroidPhotoPicker(),
       saver: saver ?? GallerySaver(),
       liveFactory: liveFactory,
+      journal: journal,
     );
   }
   final CameraLink link;
@@ -146,6 +155,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver, liveFactory: liveFactory),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver, liveFactory: liveFactory, journal: journal),
       );
 }

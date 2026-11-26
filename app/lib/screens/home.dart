@@ -21,6 +21,8 @@ import 'camera_settings.dart';
 import 'presets.dart';
 import 'transfer.dart';
 import 'viewfinder.dart';
+import '../store/roll_journal.dart';
+import '../ui/roll_note_dialog.dart';
 import '../transfer/live_view.dart';
 import '../transfer/wifi_joiner.dart';
 
@@ -43,7 +45,9 @@ class HomeScreen extends StatefulWidget {
     this.sync,
     this.album,
     this.liveFactory,
+    this.journal,
   });
+  final RollJournal? journal;
   final LiveViewFactory? liveFactory;
   final PhotoAlbum? album;
   final SyncController? sync;
@@ -92,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(index: tab, children: [
             switch (link.state) {
               LinkState.connected => _Connected(
-                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory),
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory, journal: widget.journal),
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
@@ -169,7 +173,8 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory, this.journal});
+  final RollJournal? journal;
   final LiveViewFactory? liveFactory;
   final SyncController? sync;
   final LookStore looks;
@@ -193,6 +198,16 @@ class _Connected extends StatelessWidget {
           child: ListTile(
             leading: Icon(Icons.sd_card_alert, color: Theme.of(context).colorScheme.onErrorContainer),
             title: Text(sd.text, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+          ),
+        ),
+      if (s.battery >= 0 && s.battery < 15)
+        Card(
+          key: const Key('battery-warning'),
+          color: Theme.of(context).colorScheme.errorContainer,
+          child: ListTile(
+            leading: Icon(Icons.battery_alert, color: Theme.of(context).colorScheme.onErrorContainer),
+            title: Text('Battery low (${s.battery} %): charge the camera soon',
+                style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
           ),
         ),
       if (err.isNotEmpty)
@@ -219,6 +234,7 @@ class _Connected extends StatelessWidget {
         ),
       ]),
       _TimerTile(link: link, s: s),
+      if (!s.digital && journal != null) _RollTile(journal: journal!, s: s),
       const SizedBox(height: 8),
       SwitchListTile(
         key: const Key('mode'),
@@ -490,6 +506,56 @@ class _ProTile extends StatelessWidget {
   }
 }
 
+/// Analog extras: a note for the roll being shot, and how long a developed roll stays "at the lab".
+class _RollTile extends StatelessWidget {
+  const _RollTile({required this.journal, required this.s});
+  final RollJournal journal;
+  final CamStatus s;
+
+  static String lab(int m) => m == 0 ? 'Off' : m < 60 * 24 ? '${m ~/ 60} h' : '${m ~/ (60 * 24)} day';
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: journal,
+        builder: (context, _) {
+          final dir = s.rollCount == null || s.film.isEmpty ? null : RollJournal.dirFor(s.rollCount! + 1, s.film);
+          final note = dir == null ? '' : journal.note(dir);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (dir != null)
+              ListTile(
+                key: const Key('roll-note'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Roll note'),
+                subtitle: Text(note.isEmpty ? 'Where, when, who… saved into the photos when you get them' : note),
+                onTap: () async {
+                  final t = await editRollNote(context, note);
+                  if (t != null) await journal.setNote(dir, t);
+                },
+              ),
+            Row(children: [
+              const Icon(Icons.hourglass_empty, size: 20),
+              const SizedBox(width: 8),
+              const Text('Wait to develop'),
+              const Spacer(),
+              PopupMenuButton<int>(
+                key: const Key('lab'),
+                initialValue: journal.labMinutes,
+                onSelected: journal.setLab,
+                itemBuilder: (_) => [
+                  for (final m in RollJournal.labChoices) PopupMenuItem(key: Key('lab-$m'), value: m, child: Text(lab(m))),
+                ],
+                child: Chip(label: Text(lab(journal.labMinutes))),
+              ),
+            ]),
+            if (journal.labMinutes > 0)
+              Text('A developed roll stays at the lab for ${lab(journal.labMinutes)} before you can get its photos.',
+                  style: Theme.of(context).textTheme.bodySmall),
+          ]);
+        },
+      );
+}
+
 class _SyncTile extends StatelessWidget {
   const _SyncTile({required this.sync});
   final SyncController sync;
@@ -589,6 +655,7 @@ class _StatusCard extends StatelessWidget {
                 : '${f.name}: ${f.preset}${f.detail.isEmpty ? '' : '\n${f.detail}'}',
           'Flash ${s.flash ? 'on' : 'off'} · Wi-Fi ${s.wifi ? 'on' : 'off'}',
           if (sdSummary(s).state == SdState.ok) sdSummary(s).text,
+          if (batteryLine(s).isNotEmpty) batteryLine(s),
           if (lastShotLine(s).isNotEmpty) 'Last shot: ${lastShotLine(s)}',
           if (s.power >= 0)
             switch (s.power) {

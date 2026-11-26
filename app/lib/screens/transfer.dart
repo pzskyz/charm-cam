@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../ui/brand.dart';
 import '../transfer/photo_source.dart';
 import '../transfer/transfer_controller.dart';
+import '../ui/roll_note_dialog.dart';
 
 class TransferScreen extends StatefulWidget {
   const TransferScreen({super.key, required this.controller});
@@ -110,8 +111,18 @@ class _TransferScreenState extends State<TransferScreen> {
     });
   }
 
+  bool _inLab(RollInfo r) => c.journal?.inLab(r.dir) ?? false;
+
+  Future<void> _editNote(RollInfo r) async {
+    final j = c.journal;
+    if (j == null) return;
+    final t = await editRollNote(context, j.note(r.dir));
+    if (t != null) await j.setNote(r.dir, t);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _selectNew() async {
-    for (final r in c.rolls) {
+    for (final r in c.rolls.where((r) => !_inLab(r))) {
       final l = lists[r.dir] ?? await _load(r);
       if (!mounted) return;
       selected.addAll(l.where((p) => !_saved(p)));
@@ -120,7 +131,7 @@ class _TransferScreenState extends State<TransferScreen> {
   }
 
   Future<void> _selectAll() async {
-    for (final r in c.rolls) {
+    for (final r in c.rolls.where((r) => !_inLab(r))) {
       final l = lists[r.dir] ?? await _load(r);
       if (!mounted) return;
       selected.addAll(l);
@@ -174,6 +185,20 @@ class _TransferScreenState extends State<TransferScreen> {
       ];
 
   Widget _rollTile(BuildContext context, RollInfo r) {
+    final note = c.journal?.note(r.dir) ?? '';
+    final ready = c.journal?.readyAt(r.dir);
+    if (ready != null) {
+      // "At the lab": no thumbnails, no download until the wait is over.
+      final t = TimeOfDay.fromDateTime(ready).format(context);
+      final day = DateUtils.isSameDay(ready, DateTime.now()) ? '' : ' tomorrow';
+      return ListTile(
+        key: Key('roll-lab-${r.dir}'),
+        leading: const Icon(Icons.hourglass_top),
+        title: Text(r.title),
+        subtitle: Text('At the lab · ready at $t$day${note.isEmpty ? '' : '\n$note'}'),
+        trailing: IconButton(key: Key('note-${r.dir}'), icon: const Icon(Icons.edit_note), onPressed: () => _editNote(r)),
+      );
+    }
     final l = lists[r.dir];
     final n = l == null ? 0 : l.where(selected.contains).length;
     final bool? state = l == null || n == 0 ? false : (n == l.length ? true : null);
@@ -189,7 +214,11 @@ class _TransferScreenState extends State<TransferScreen> {
       title: Text(r.title),
       subtitle: Text('${r.film} · ${r.count} photos'
           '${l == null ? '' : ' · ${l.where((p) => !_saved(p)).length} new'}'
-          '${n > 0 ? ' · $n selected' : ''}'),
+          '${n > 0 ? ' · $n selected' : ''}'
+          '${note.isEmpty ? '' : '\n$note'}'),
+      trailing: c.journal == null
+          ? null
+          : IconButton(key: Key('note-${r.dir}'), tooltip: 'Roll note', icon: const Icon(Icons.edit_note), onPressed: () => _editNote(r)),
       onExpansionChanged: (open) {
         if (open && l == null) _load(r);
       },

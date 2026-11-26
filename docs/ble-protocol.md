@@ -62,6 +62,8 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `lck` | AE/AWB lock: 0 off, 1 waiting for the exposure to settle, 2 locked |
 | `bkt` | bracketing 0 / 1 |
 | `q` | JPEG quality 0 fine, 1 normal, 2 basic |
+| `bat` / `bmv` | battery % and mV (battery.ino); `bat` -1 = no fuel gauge / divider fitted |
+| `rn` | rolls developed so far: the roll being shot becomes `r<rn+1>_<film>` when developed (the app keys roll notes and the lab wait on it) |
 | `nt` | night mode 0 off, 1 Night, 2 Night+ |
 | `lv` | live view running (stream.ino, port 81 on the hotspot): frames per second × 10, 0 = nobody watching. See [webcam.md](webcam.md) |
 | `lex` / `liso` | what the sensor used for the newest photo: exposure in µs (read back from the AEC registers, converted with `EXP_LINE_US`, approximate) and ISO (gain × 100). Also written into the photo's EXIF (ExposureTime, ISOSpeedRatings). 0 = not known yet |

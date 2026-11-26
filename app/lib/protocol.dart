@@ -67,6 +67,10 @@ class CamStatus {
   final int liveFps10;
   /// Night mode (digital): 0 off, 1 sensor 4x slower (up to ~1/4 s), 2 8x (~1/2 s, experimental).
   final int night;
+  /// Battery %, -1 = no gauge fitted; [batteryMv] its voltage (0 = unknown).
+  final int battery, batteryMv;
+  /// Rolls developed so far (the next developed roll is `r<rollCount+1>_<film>`); null = older firmware.
+  final int? rollCount;
   final CmdResult res;
 
   const CamStatus({
@@ -103,6 +107,9 @@ class CamStatus {
     this.lastIso = 0,
     this.liveFps10 = 0,
     this.night = 0,
+    this.battery = -1,
+    this.batteryMv = 0,
+    this.rollCount,
     this.res = CmdResult.ok,
   });
 
@@ -148,6 +155,9 @@ class CamStatus {
         lastIso: j['liso'] as int? ?? 0,
         liveFps10: j['lv'] as int? ?? 0,
         night: j['nt'] as int? ?? 0,
+        battery: j['bat'] as int? ?? -1,
+        batteryMv: j['bmv'] as int? ?? 0,
+        rollCount: j['rn'] as int?,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -184,6 +194,9 @@ class CamStatus {
         if (lastIso > 0) 'liso': lastIso,
         if (liveFps10 > 0) 'lv': liveFps10,
         if (night > 0) 'nt': night,
+        if (battery >= 0) 'bat': battery,
+        if (batteryMv > 0) 'bmv': batteryMv,
+        if (rollCount != null) 'rn': rollCount,
         'res': res.name,
       });
 
@@ -221,6 +234,9 @@ class CamStatus {
     int? lastIso,
     int? liveFps10,
     int? night,
+    int? battery,
+    int? batteryMv,
+    int? rollCount,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -257,6 +273,9 @@ class CamStatus {
         lastIso: lastIso ?? this.lastIso,
         liveFps10: liveFps10 ?? this.liveFps10,
         night: night ?? this.night,
+        battery: battery ?? this.battery,
+        batteryMv: batteryMv ?? this.batteryMv,
+        rollCount: rollCount ?? this.rollCount,
         res: res ?? this.res,
       );
 }
@@ -427,3 +446,8 @@ int _nearestStop(int us) {
   final mag = n < 100 ? 1 : n < 1000 ? 10 : 100;
   return (1000000 / ((n / mag).round() * mag)).round();
 }
+
+/// "Battery 76 % · 3.92 V", '' when no gauge is fitted.
+String batteryLine(CamStatus s) => s.battery < 0
+    ? ''
+    : 'Battery ${s.battery} %${s.batteryMv > 0 ? ' · ${(s.batteryMv / 1000).toStringAsFixed(2)} V' : ''}';
