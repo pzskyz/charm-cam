@@ -236,6 +236,19 @@ static void xferStart(const String& req) {
   xf = XferState();
   xf.startMs = millis();
   LOG.printf("BLE xfer request: %s\n", req.c_str());
+  if (req == "log") {   // the RAM log (log.h), as text
+    char* tmp = (char*)malloc(LOG_RING_SIZE);
+    if (!tmp) { xferError(3); return; }
+    size_t n = LogRing::copy(tmp, LOG_RING_SIZE);
+    xf.listBuf.reserve(n + 1);
+    for (size_t i = 0; i < n; i++) xf.listBuf += tmp[i];
+    free(tmp);
+    xf.isList = true;
+    xf.listDone = true;
+    xf.total = xf.listBuf.length();
+    xf.active = true;
+    return;
+  }
   if (!sdCardOK) { xferError(2); return; }
   if (req == "ls") {
     xf.dir = SD_MMC.open("/photos");

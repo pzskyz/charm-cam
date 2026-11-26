@@ -159,6 +159,7 @@ Subscribe to Xfer notifications, then write one request (write with response):
 |---|---|
 | `ls` | the loose photos in `/photos` as text lines `name<TAB>size\n` |
 | `get:<name>` | the photo `name` (`/photos`, else `/roll`) |
+| `log` | the camera's recent log (RAM ring, ~6 KB, lines prefixed `[min:sec]` uptime), as text (firmware 1.7.2+) |
 | `stop` | abort the current transfer |
 
 The answer is a stream of notifications `[type u8][seq u16 LE][payload]`:

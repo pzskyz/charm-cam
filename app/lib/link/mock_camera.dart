@@ -264,6 +264,14 @@ class MockCameraLink extends CameraLink {
   }
 
   @override
+  Future<String> fetchLog() async {
+    await Future<void>.delayed(latency);
+    if (_state != LinkState.connected) throw 'Not connected';
+    return '[0:01] Charm-Cam starting...\n[0:03] Camera initialised OK\n[0:04] BLE: advertising=1 as Charm-Cam, 1 bond(s)\n'
+        '[0:12] Idle 10 s: standby (BLE stays connected)\n';
+  }
+
+  @override
   Future<List<PhotoRef>> listPhotos() async {
     await Future<void>.delayed(latency);
     if (_state != LinkState.connected) throw 'Not connected';

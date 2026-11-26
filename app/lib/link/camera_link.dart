@@ -48,4 +48,7 @@ abstract class CameraLink extends ChangeNotifier {
   /// One photo over BLE, checked (length + CRC). [onProgress] gets bytes so far / total.
   Future<Uint8List> fetchPhoto(String name, {void Function(int got, int? total)? onProgress}) =>
       throw UnsupportedError('No photo transfer over this link');
+
+  /// The camera's recent log lines (firmware 1.7.2+), oldest first.
+  Future<String> fetchLog() => throw UnsupportedError('This camera cannot send its log');
 }

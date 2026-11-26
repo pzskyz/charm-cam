@@ -384,4 +384,7 @@ class BleCameraLink extends CameraLink {
   @override
   Future<Uint8List> fetchPhoto(String name, {void Function(int got, int? total)? onProgress}) =>
       _xfer('get:$name', onProgress);
+
+  @override
+  Future<String> fetchLog() async => utf8.decode(await _xfer('log', null), allowMalformed: true);
 }

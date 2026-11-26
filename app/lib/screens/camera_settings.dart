@@ -3,6 +3,7 @@ import '../link/camera_link.dart';
 import '../protocol.dart';
 import '../transfer/firmware_update.dart';
 import '../transfer/wifi_joiner.dart';
+import 'camera_log.dart';
 
 /// The detailed camera settings, kept off the main Camera tab: photo size, Flat mode and the idle power policy.
 class CameraSettingsScreen extends StatelessWidget {
@@ -53,6 +54,15 @@ class CameraSettingsScreen extends StatelessWidget {
                       _PowerCard(status: s, link: link),
                     ],
                     const Divider(),
+                    ListTile(
+                      key: const Key('camera-log'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.article_outlined),
+                      title: const Text('Camera log'),
+                      subtitle: const Text('Recent messages from the camera, to copy into a bug report'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CameraLogScreen(link: link))),
+                    ),
                     FutureBuilder<FirmwareBundle?>(
                       future: firmware ?? _bundled,
                       builder: (_, snap) => _FirmwareCard(link: link, bundle: snap.data, updateFactory: updateFactory),
