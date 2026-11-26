@@ -26,6 +26,7 @@ class SyncController extends ChangeNotifier {
     this.stamp,
     this.geotag,
     this.retryDelay = const Duration(seconds: 2),
+    this.pausedRetry = const Duration(seconds: 5),
   }) : enabled = prefs?.getBool(_kOn) ?? true;
 
   static const _kOn = 'sync.on';
@@ -37,6 +38,13 @@ class SyncController extends ChangeNotifier {
   final FilmLook Function(String film)? lookOf;
   final SharedPreferences? prefs;
   final Duration retryDelay;
+
+  /// After a failed round (camera busy shooting, link hiccup) everything is tried again after this
+  /// long, doubling up to a minute, until a round goes through. Without it a sync stayed paused
+  /// until the next photo or a visit to the Gallery tab.
+  final Duration pausedRetry;
+  Timer? _retry;
+  int _retries = 0;
 
   /// Print the capture date on synced photos (null: no such option).
   final DateStampPref? stamp;
@@ -127,6 +135,7 @@ class SyncController extends ChangeNotifier {
   void _onLink() {
     if (!enabled || link.state != LinkState.connected) {
       _lastSeq = null;
+      _retry?.cancel();
       return;
     }
     final s = link.status;
@@ -160,7 +169,29 @@ class SyncController extends ChangeNotifier {
       pending = 0;
       progress = null;
       _notify();
-      if (_fullWanted || _fast.isNotEmpty) _kick();
+      if (_fullWanted || _fast.isNotEmpty) {
+        _kick();
+      } else {
+        _scheduleRetry();
+      }
+    });
+  }
+
+  void _scheduleRetry() {
+    _retry?.cancel();
+    if (error == null) {
+      _retries = 0;
+      return;
+    }
+    if (_disposed || !enabled || link.state != LinkState.connected) return;
+    final wait = pausedRetry * (1 << _retries.clamp(0, 4));
+    final cap = const Duration(seconds: 60);
+    _retries++;
+    _retry = Timer(wait > cap ? cap : wait, () {
+      if (_disposed || !enabled || link.state != LinkState.connected || _running) return;
+      failed.clear();
+      _fullWanted = true;
+      _kick();
     });
   }
 
@@ -273,7 +304,7 @@ class SyncController extends ChangeNotifier {
   /// One line for the UI, or null when there is nothing to say.
   String? get line {
     if (!enabled) return null;
-    if (error != null && !_running) return 'Sync paused: $error';
+    if (error != null && !_running) return 'Sync paused: $error · retrying';
     if (_running && pending > 0) {
       final pc = progress == null ? '' : ' · ${(progress! * 100).round()}%';
       return 'Saving to gallery · $pending left$pc';
@@ -285,6 +316,7 @@ class SyncController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retry?.cancel();
     link.removeListener(_onLink);
     super.dispose();
   }
