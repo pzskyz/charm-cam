@@ -80,6 +80,29 @@ void main() {
     expect(a.done, isTrue);
   });
 
+  test('a failed fetch is retried by itself, without a new photo', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final link = _FlakyLink();
+    final saver = _Saver();
+    final sync = SyncController(
+        link: link, saver: saver, log: DownloadLog(prefs), prefs: prefs,
+        retryDelay: Duration.zero, pausedRetry: const Duration(milliseconds: 50))
+      ..start();
+    await link.connect();
+    await link.command('mode:digital');
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    link.failures = 3;   // the fetch, then the list after it, then once more
+    await link.command('cap');
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(saver.names, isEmpty);
+    expect(sync.line, startsWith('Sync paused'));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(saver.names, ['digital_1']);
+    expect(sync.error, isNull);
+    sync.dispose();
+  });
+
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 80));
 
   test('every new digital photo reaches the gallery, once', () async {
@@ -134,4 +157,28 @@ void main() {
     expect(prefs.getBool('sync.on'), isFalse);
     sync.dispose();
   });
+}
+
+/// The camera stops answering [failures] times (busy taking a photo), then works again.
+class _FlakyLink extends MockCameraLink {
+  _FlakyLink() : super(latency: Duration.zero);
+  int failures = 0;
+
+  @override
+  Future<List<PhotoRef>> listPhotos() async {
+    if (failures > 0) {
+      failures--;
+      throw 'The camera stopped answering';
+    }
+    return super.listPhotos();
+  }
+
+  @override
+  Future<Uint8List> fetchPhoto(String name, {void Function(int got, int? total)? onProgress}) async {
+    if (failures > 0) {
+      failures--;
+      throw 'The camera stopped answering';
+    }
+    return super.fetchPhoto(name, onProgress: onProgress);
+  }
 }

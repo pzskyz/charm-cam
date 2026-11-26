@@ -325,7 +325,8 @@ class BleCameraLink extends CameraLink {
 
   // ---- photo transfer (Xfer characteristic) --------------------------
 
-  /// Requests run one at a time; a stalled one (no packet for 6 s) is aborted.
+  /// Requests run one at a time; a stalled one (no packet for 15 s) is aborted. The camera sends from
+  /// its main loop, which a photo blocks for a few seconds (longer in night mode or with bracketing).
   Future<Uint8List> _xfer(String request, void Function(int, int?)? onProgress) {
     final r = _xferQueue.then((_) => _xferRun(request, onProgress));
     _xferQueue = r.then((_) {}, onError: (_) {});
@@ -339,7 +340,7 @@ class BleCameraLink extends CameraLink {
     Timer? idle;
     void arm() {
       idle?.cancel();
-      idle = Timer(const Duration(seconds: 6), () {
+      idle = Timer(const Duration(seconds: 15), () {
         if (!done.isCompleted) done.completeError('The camera stopped answering');
       });
     }
