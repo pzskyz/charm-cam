@@ -20,6 +20,32 @@ Power work is finished; its notes are in [power.md](power.md).
 | 14 | **Live view & webcam over Wi-Fi**: MJPEG on port 81 of the hotspot (`/` page, `/stream?size=`), one viewer, photos still work while streaming. App: Live view screen (Shutter, size, rotate) and a Webcam hand-over that shows the network, password and URLs for a computer (browser, OBS virtual camera, ffmpeg + v4l2loopback). See [webcam.md](webcam.md). USB webcam / mass storage needs an ESP32-S3 board. | done (2026-11-26) |
 | 10 | **Find my camera**: `find` → 8 s of short double flash pulses + red blink; flashlight button in the app bar. | done (2026-11-25) |
 
+## Next round (planned 2026-11-26)
+
+Same rules: one item at a time on its own branch, firmware + app + docs + tests, the user checks it on
+the hardware, then merge. Phase A first (it makes everything after it safer), then phase B.
+
+### Phase A — foundation
+
+| # | Item | Plan | Needs | Status |
+|---|---|---|---|---|
+| 15 | **Bigger app partitions** | `partitions.csv`: two OTA slots of 0x1E0000 (1.875 MB, was 1.5 MB) using the ~800 KB unused at the end of the 4 MB flash; NVS and its offset unchanged (settings, rolls and bonds survive); `tools/bundle_firmware.sh` checks the bin against the slot size. A partition table cannot change over OTA: flashed once over USB, OTA as usual afterwards. | USB flash once | planned |
+| 16 | **Camera log in the app** | Firmware keeps the last ~8 KB of log lines in a RAM ring buffer (LOG writes to UART and the buffer); BLE xfer request `log` streams it (same packets as photos); app: Camera settings → "Camera log" (view, copy, share). For bug reports instead of the serial port. | — | planned |
+| 17 | **Shutter calibration** | Shoot a fixed scene at manual 1/250, 1/125, 1/60 at ISO 100 (an interval run or a small `calib` helper), pull the photos from the phone, measure linearised brightness; set `EXP_LINE_US` so each step is one stop. Also check the "Last shot" readback against the set value. | the user shoots once | planned |
+| 18 | **Low-battery behaviour** | With a gauge fitted: under 10 % refuse Wi-Fi / live view (`blocked`, app explains), under 5 % a warning blink on the red LED and the app card; standby sooner (idle 5 s). No effect without a gauge. | gauge for the real test | planned |
+
+### Phase B — retro fun (mostly app)
+
+| # | Item | Plan | Needs | Status |
+|---|---|---|---|---|
+| 19 | **Contact sheet** | Transfer list: "Contact sheet" per roll → one image with the frames in a grid (6 × 6 for 36), frame numbers on a film-rebate border, film name, develop date and the roll note; saved to the gallery. | — | planned |
+| 20 | **Light leaks, dust & scratches** | New develop layers in FilmLook (leak strength / colour / seed, dust amount): procedural, seeded per photo so a roll varies; sliders in the photo editor and the preset editor; a few film presets get a light default. | — | planned |
+| 21 | **Timelapse → video** | Gallery: select an interval run (or any photos) → MP4 (Android MediaCodec / MediaMuxer through MainActivity.kt, 10–30 fps, 720p) or GIF fallback; date stamp optional. | — | planned |
+| 22 | **Burst → GIF ("boomerang")** | Firmware `burst:<n>` (4–6 frames at VGA as fast as the SD allows, one file each, names `burst_<seq>_<i>`); app: Burst chip, then auto-builds a looping GIF / MP4 (forward + back) from the frames. | — | planned |
+| 23 | **Shutter feedback on the phone** | When the status shows a new photo: haptic tick + optional shutter sound, and a small toast with the thumbnail once synced (tap → open). Switch in the Camera tab. | — | planned |
+
+Order: 15 → 16 → 17 → 18 → 23 → 19 → 20 → 22 → 21 (small and safe first, the video export last).
+
 Rules that apply to all of them:
 - The BLE link must stay up in standby (no deep sleep).
 - IRAM on the AI-Thinker build is nearly full: `settimeofday`, `tzset`, `gmtime_r`, `strftime` each
