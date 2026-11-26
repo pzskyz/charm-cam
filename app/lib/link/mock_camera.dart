@@ -13,7 +13,7 @@ class MockCameraLink extends CameraLink {
 
   final Duration latency;
   LinkState _state = LinkState.disconnected;
-  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10, sdFreeMb: 7420, sdTotalMb: 7580, lastKb: 0);
+  CamStatus _status = const CamStatus(bonds: 1, size: 'vga', sizeMax: 'svga', idleSec: 10, sdFreeMb: 7420, sdTotalMb: 7580, lastKb: 0, expUs: 0);
   late List<FilmParams> _presets = [for (final f in factoryFilms) f.factory];
   Timer? _wifiTimer;
   bool _wifiPassIssued = false;
@@ -67,7 +67,14 @@ class MockCameraLink extends CameraLink {
   CmdResult _run(String cmd) {
     final s = _status;
     if (cmd == 'cap') {
-      if (s.digital) return _capture(s.frames + 1, s.total);
+      if (s.digital) {
+        // bracketing: 3 photos per press (not while the auto exposure is locked)
+        final n = s.bracket && !(s.lock == 2 && (s.expUs ?? 0) == 0) ? 3 : 1;
+        for (var i = 1; i < n; i++) {
+          _capture(_status.frames + 1, s.total);
+        }
+        return _capture(_status.frames + 1, s.total);
+      }
       if (s.film.isEmpty || s.developed || s.frames >= s.total) {
         return CmdResult.blocked;
       }
@@ -99,7 +106,44 @@ class MockCameraLink extends CameraLink {
     switch (cmd) {
       case 'mode:analog':
       case 'mode:digital':
-        _status = s.copyWith(digital: cmd == 'mode:digital');
+        final d = cmd == 'mode:digital';
+        _status = s.copyWith(digital: d, lock: d ? null : 0, bracket: d ? null : false);
+        return CmdResult.ok;
+      case final c when c.startsWith('exp:'):
+        final us = int.tryParse(c.substring(4));
+        if (us == null || (us != 0 && (us < 50 || us > 1000000))) return CmdResult.bad;
+        _status = s.copyWith(expUs: us, lock: 0);
+        return CmdResult.ok;
+      case final c when c.startsWith('iso:'):
+        final iso = int.tryParse(c.substring(4));
+        if (iso == null || (iso != 0 && (iso < 100 || iso > 3200))) return CmdResult.bad;
+        _status = s.copyWith(iso: iso, lock: 0);
+        return CmdResult.ok;
+      case final c when c.startsWith('wb:'):
+        final v = c == 'wb:film' ? -1 : int.tryParse(c.substring(3));
+        if (v == null || v < -1 || v > 4 || c == 'wb:-1') return CmdResult.bad;
+        _status = s.copyWith(wb: v, lock: 0);
+        return CmdResult.ok;
+      case final c when c.startsWith('q:'):
+        final q = int.tryParse(c.substring(2));
+        if (q == null || q < 0 || q > 2) return CmdResult.bad;
+        _status = s.copyWith(quality: q);
+        return CmdResult.ok;
+      case 'bkt:1':
+      case 'bkt:0':
+        if (!s.digital && cmd == 'bkt:1') return CmdResult.blocked;
+        _status = s.copyWith(bracket: cmd == 'bkt:1');
+        return CmdResult.ok;
+      case 'lock:0':
+        _status = s.copyWith(lock: 0);
+        return CmdResult.ok;
+      case 'lock:1':
+        if (!s.digital) return CmdResult.blocked;
+        if (s.lock != 0) return CmdResult.ok;
+        _status = s.copyWith(lock: 1);
+        Timer(latency * 4, () {
+          if (_status.lock == 1) _set(_status.copyWith(lock: 2));
+        });
         return CmdResult.ok;
       case 'flash:1':
       case 'flash:0':

@@ -224,6 +224,7 @@ class _Connected extends StatelessWidget {
         value: s.flash,
         onChanged: (v) => link.command(v ? 'flash:1' : 'flash:0'),
       ),
+      if (s.digital && s.expUs != null) _ProTile(link: link, s: s),
       ListTile(
         key: const Key('camera-settings'),
         contentPadding: EdgeInsets.zero,
@@ -372,6 +373,84 @@ class _IntervalSheetState extends State<_IntervalSheet> {
           ]),
         ),
       );
+}
+
+/// Pro mode (digital only): manual shutter / ISO / white balance, AE-AWB lock, bracketing.
+/// Everything is applied on the camera's sensor before the JPEG is made.
+class _ProTile extends StatelessWidget {
+  const _ProTile({required this.link, required this.s});
+  final CameraLink link;
+  final CamStatus s;
+
+  Widget _chips(String title, List<({String key, String label, bool on, String cmd})> items) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final i in items)
+              ChoiceChip(
+                key: Key(i.key),
+                label: Text(i.label),
+                visualDensity: VisualDensity.compact,
+                selected: i.on,
+                onSelected: i.on ? null : (_) => link.command(i.cmd),
+              ),
+          ]),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final exp = s.expUs ?? 0;
+    final summary = proSummary(s);
+    final lockedAuto = s.lock == 2 && exp == 0;
+    return ExpansionTile(
+      key: const Key('pro'),
+      tilePadding: EdgeInsets.zero,
+      leading: const Icon(Icons.camera_outlined),
+      title: const Text('Pro controls'),
+      subtitle: Text(summary.isEmpty ? 'All automatic' : summary, key: const Key('pro-summary')),
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _chips('Shutter', [
+          (key: 'exp-0', label: 'Auto', on: exp == 0, cmd: 'exp:0'),
+          for (final st in shutterSteps) (key: 'exp-${st.us}', label: st.label, on: exp == st.us, cmd: 'exp:${st.us}'),
+        ]),
+        _chips('ISO', [
+          (key: 'iso-0', label: 'Auto', on: s.iso == 0, cmd: 'iso:0'),
+          for (final i in isoSteps) (key: 'iso-$i', label: '$i', on: s.iso == i, cmd: 'iso:$i'),
+        ]),
+        _chips('White balance', [
+          (key: 'wb-film', label: 'Film', on: s.wb < 0, cmd: 'wb:film'),
+          for (var i = 0; i < wbNames.length; i++) (key: 'wb-$i', label: wbNames[i], on: s.wb == i, cmd: 'wb:$i'),
+        ]),
+        SwitchListTile(
+          key: const Key('lock'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('AE / AWB lock'),
+          subtitle: Text(s.lock == 1
+              ? 'Measuring… point the camera at the scene'
+              : 'Freeze the automatic exposure and colour, so a series or timelapse does not flicker'),
+          value: s.lock != 0,
+          onChanged: (v) => link.command(v ? 'lock:1' : 'lock:0'),
+        ),
+        SwitchListTile(
+          key: const Key('bracket'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Bracketing'),
+          subtitle: Text(lockedAuto
+              ? 'Off while the auto exposure is locked'
+              : 'Each shot makes 3 photos: normal, darker, brighter'),
+          value: s.bracket,
+          onChanged: (v) => link.command(v ? 'bkt:1' : 'bkt:0'),
+        ),
+        Text('Shutter speeds are approximate (the sensor counts in lines). The film look still applies.',
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
 }
 
 class _SyncTile extends StatelessWidget {
