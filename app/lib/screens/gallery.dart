@@ -10,6 +10,8 @@ import '../transfer/photo_album.dart';
 import '../transfer/photo_saver.dart';
 import '../transfer/photo_source.dart';
 import '../transfer/sync_controller.dart';
+import '../transfer/video_maker.dart';
+import 'timelapse.dart';
 
 /// The photos of the phone's "Charm-Cam" album plus the ones still on the camera,
 /// each with where it stands in the sync.
@@ -23,7 +25,10 @@ class GalleryTab extends StatefulWidget {
     required this.picker,
     this.sync,
     this.history,
+    this.video,
   });
+  /// Makes timelapse videos from album photos (default: Android MediaCodec).
+  final VideoMaker? video;
   final CameraLink link;
   final PhotoAlbum album;
   final SyncController? sync;
@@ -131,6 +136,22 @@ class _GalleryTabState extends State<GalleryTab> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(child: _Header(link: widget.link, sync: sync, phone: _phone.length, camera: cam.length, older: older)),
+                if (_phone.length >= 2)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const Key('make-video'),
+                          icon: const Icon(Icons.movie_creation_outlined),
+                          label: const Text('Timelapse video'),
+                          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                              builder: (_) => TimelapseScreen(album: widget.album, maker: widget.video ?? AndroidVideoMaker()))),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_error != null)
                   SliverToBoxAdapter(
                       child: Padding(

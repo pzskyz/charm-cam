@@ -67,6 +67,13 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/video")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "encode") background(result) {
+                    encodeVideo(call.argument<List<String>>("uris") ?: emptyList(),
+                        call.argument<Int>("fps") ?: 10, call.argument<Int>("long") ?: 1280)
+                } else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/perm")
             .setMethodCallHandler { call, result ->
                 if (call.method == "ble") requestBlePermissions(result) else result.notImplemented()
@@ -285,5 +292,97 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         leave()
         super.onDestroy()
+    }
+
+    // ---- Timelapse video: album photos -> H.264 MP4 (MediaCodec + MediaMuxer, no extra library) ----
+
+    /** A photo decoded at about [longSide] px on its long side, turned upright by its EXIF tag. */
+    private fun loadUpright(uri: String, longSide: Int): Bitmap {
+        val u = Uri.parse(uri)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= longSide) sample *= 2
+        val bmp = contentResolver.openInputStream(u)!!.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: throw IllegalStateException("Cannot read $uri")
+        val orient = if (Build.VERSION.SDK_INT >= 24) contentResolver.openInputStream(u)!!.use {
+            android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)
+        } else 1
+        val deg = when (orient) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
+        if (deg == 0f) return bmp
+        val m = android.graphics.Matrix().apply { postRotate(deg) }
+        return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+    }
+
+    private fun encodeVideo(uris: List<String>, fps: Int, longSide: Int): String {
+        require(uris.size >= 2) { "Pick at least 2 photos" }
+        val first = loadUpright(uris[0], longSide)
+        // frame size: the first photo's shape, long side [longSide], multiples of 16
+        val scale = longSide.toFloat() / maxOf(first.width, first.height)
+        val w = ((first.width * scale).toInt() / 16) * 16
+        val h = ((first.height * scale).toInt() / 16) * 16
+        val out = java.io.File(cacheDir, "timelapse_${System.currentTimeMillis()}.mp4")
+        val mime = android.media.MediaFormat.MIMETYPE_VIDEO_AVC
+        val format = android.media.MediaFormat.createVideoFormat(mime, w, h).apply {
+            setInteger(android.media.MediaFormat.KEY_COLOR_FORMAT,
+                android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(android.media.MediaFormat.KEY_BIT_RATE, w * h * 5)
+            setInteger(android.media.MediaFormat.KEY_FRAME_RATE, fps)
+            setInteger(android.media.MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        }
+        val codec = android.media.MediaCodec.createEncoderByType(mime)
+        codec.configure(format, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val surface = codec.createInputSurface()
+        codec.start()
+        val muxer = android.media.MediaMuxer(out.path, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val info = android.media.MediaCodec.BufferInfo()
+        var track = -1
+        var written = 0L
+        // Output buffers come one per frame (no B-frames): their time is set from the frame count, so
+        // the video plays at [fps] however long each photo took to draw.
+        fun drain(untilEnd: Boolean) {
+            while (true) {
+                val idx = codec.dequeueOutputBuffer(info, if (untilEnd) 10_000 else 0)
+                if (idx == android.media.MediaCodec.INFO_TRY_AGAIN_LATER) { if (untilEnd) continue else return }
+                if (idx == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    track = muxer.addTrack(codec.outputFormat); muxer.start(); continue
+                }
+                if (idx < 0) continue
+                val buf = codec.getOutputBuffer(idx)!!
+                val config = info.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                if (!config && info.size > 0 && track >= 0) {
+                    info.presentationTimeUs = written * 1_000_000L / fps
+                    written++
+                    buf.position(info.offset); buf.limit(info.offset + info.size)
+                    muxer.writeSampleData(track, buf, info)
+                }
+                codec.releaseOutputBuffer(idx, false)
+                if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+            }
+        }
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        try {
+            for ((i, uri) in uris.withIndex()) {
+                val bmp = if (i == 0) first else loadUpright(uri, longSide)
+                val c = if (Build.VERSION.SDK_INT >= 23) surface.lockHardwareCanvas() else surface.lockCanvas(null)
+                c.drawColor(android.graphics.Color.BLACK)
+                // fit inside the frame, centred (photos of another shape get black bars)
+                val s = minOf(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
+                val dw = bmp.width * s; val dh = bmp.height * s
+                c.drawBitmap(bmp, null, android.graphics.RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), paint)
+                surface.unlockCanvasAndPost(c)
+                if (bmp !== first) bmp.recycle()
+                drain(false)
+            }
+            codec.signalEndOfInputStream()
+            drain(true)
+        } finally {
+            codec.stop(); codec.release(); surface.release()
+            if (track >= 0) muxer.stop()
+            muxer.release()
+            first.recycle()
+        }
+        return out.path
     }
 }
