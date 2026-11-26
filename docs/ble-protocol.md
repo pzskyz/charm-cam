@@ -62,6 +62,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `lck` | AE/AWB lock: 0 off, 1 waiting for the exposure to settle, 2 locked |
 | `bkt` | bracketing 0 / 1 |
 | `q` | JPEG quality 0 fine, 1 normal, 2 basic |
+| `lv` | live view running (stream.ino, port 81 on the hotspot): frames per second × 10, 0 = nobody watching. See [webcam.md](webcam.md) |
 | `lex` / `liso` | what the sensor used for the newest photo: exposure in µs (read back from the AEC registers, converted with `EXP_LINE_US`, approximate) and ISO (gain × 100). Also written into the photo's EXIF (ExposureTime, ISOSpeedRatings). 0 = not known yet |
 | `sdf`, `sdt` | SD card free / total MB; -1 = no card. The shutter refuses (`fail`, 3 red blinks) with no card or under 2 MB free |
 | `lkb` | size of the newest photo in KB (0 = none yet this boot); the app estimates photos left from it |

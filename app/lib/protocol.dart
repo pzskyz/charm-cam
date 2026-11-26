@@ -63,6 +63,8 @@ class CamStatus {
   final bool bracket;
   /// What the sensor used for the newest photo: shutter in µs (approximate) and ISO; 0 = not known.
   final int lastExpUs, lastIso;
+  /// Live view running on the camera: frames per second x10 (0 = nobody watching).
+  final int liveFps10;
   final CmdResult res;
 
   const CamStatus({
@@ -97,6 +99,7 @@ class CamStatus {
     this.quality = 0,
     this.lastExpUs = 0,
     this.lastIso = 0,
+    this.liveFps10 = 0,
     this.res = CmdResult.ok,
   });
 
@@ -140,6 +143,7 @@ class CamStatus {
         quality: j['q'] as int? ?? 0,
         lastExpUs: j['lex'] as int? ?? 0,
         lastIso: j['liso'] as int? ?? 0,
+        liveFps10: j['lv'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -174,6 +178,7 @@ class CamStatus {
         if (expUs != null) ...{'ex': expUs, 'iso': iso, 'wb': wb, 'lck': lock, 'bkt': bracket ? 1 : 0, 'q': quality},
         if (lastExpUs > 0) 'lex': lastExpUs,
         if (lastIso > 0) 'liso': lastIso,
+        if (liveFps10 > 0) 'lv': liveFps10,
         'res': res.name,
       });
 
@@ -209,6 +214,7 @@ class CamStatus {
     int? quality,
     int? lastExpUs,
     int? lastIso,
+    int? liveFps10,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -243,6 +249,7 @@ class CamStatus {
         quality: quality ?? this.quality,
         lastExpUs: lastExpUs ?? this.lastExpUs,
         lastIso: lastIso ?? this.lastIso,
+        liveFps10: liveFps10 ?? this.liveFps10,
         res: res ?? this.res,
       );
 }

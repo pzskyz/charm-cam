@@ -20,8 +20,14 @@ import '../look/samples.dart';
 import 'camera_settings.dart';
 import 'presets.dart';
 import 'transfer.dart';
+import 'viewfinder.dart';
+import '../transfer/live_view.dart';
+import '../transfer/wifi_joiner.dart';
 
 typedef TransferFactory = TransferController Function(CameraLink link);
+typedef LiveViewFactory = LiveViewController Function(CameraLink link);
+
+LiveViewController _defaultLive(CameraLink l) => LiveViewController(link: l, joiner: AndroidWifiJoiner());
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -36,7 +42,9 @@ class HomeScreen extends StatefulWidget {
     this.catalog,
     this.sync,
     this.album,
+    this.liveFactory,
   });
+  final LiveViewFactory? liveFactory;
   final PhotoAlbum? album;
   final SyncController? sync;
   final CatalogRepo? catalog;
@@ -84,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(index: tab, children: [
             switch (link.state) {
               LinkState.connected => _Connected(
-                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync),
+                  link: link, transferFactory: widget.transferFactory, library: library, looks: widget.looks, presets: widget.presets, sync: widget.sync, liveFactory: widget.liveFactory),
               LinkState.connecting => Center(
                   child: ApertureLoader(
                       key: const Key('connecting'),
@@ -161,7 +169,8 @@ String resultText(CmdResult r) => switch (r) {
     };
 
 class _Connected extends StatelessWidget {
-  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync});
+  const _Connected({required this.link, required this.transferFactory, required this.library, required this.looks, required this.presets, this.sync, this.liveFactory});
+  final LiveViewFactory? liveFactory;
   final SyncController? sync;
   final LookStore looks;
   final PresetStore presets;
@@ -263,6 +272,19 @@ class _Connected extends StatelessWidget {
             .push(MaterialPageRoute<void>(builder: (_) => PresetsScreen(link: link, library: library, looks: looks))),
       ),
       const SizedBox(height: 8),
+      Card(
+        child: ListTile(
+          key: const Key('live-view'),
+          leading: const Icon(Icons.videocam_outlined),
+          title: const Text('Live view & webcam'),
+          subtitle: Text(s.liveFps10 > 0
+              ? 'Streaming now · ${(s.liveFps10 / 10).toStringAsFixed(0)} fps'
+              : 'See what the camera sees, over its Wi-Fi. Also works as a webcam for a computer.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => ViewfinderScreen(controller: (liveFactory ?? _defaultLive)(link)))),
+        ),
+      ),
       _TransferTile(link: link, factory: transferFactory),
     ]);
   }

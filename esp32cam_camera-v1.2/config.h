@@ -133,7 +133,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.4.1"
+#define FW_VERSION "1.5.0"
 
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
 // Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
@@ -151,6 +151,9 @@
 // Pro mode (pro.ino). The OV2640 counts exposure in lines; one line at the 20 MHz sensor clock is
 // about this long (an estimate from the sensor timing, to be checked against a measurement).
 #define EXP_LINE_US          60
+// Live view / webcam (stream.ino), port 81 on the hotspot. Size index as PHOTO_SIZE_ID (1 = VGA).
+#define STREAM_SIZE_DEFAULT  1
+#define STREAM_JPEG_QUALITY  12        // smaller frames = more frames per second over Wi-Fi
 #define PRO_LOCK_SETTLE_MS   1500      // AE/AWB lock: let auto exposure settle this long after a wake
 
 // 1 = text log on UART0 TX (GPIO1) at 115200 baud, 0 = silent (see log.h)

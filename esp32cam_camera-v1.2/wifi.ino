@@ -70,6 +70,7 @@ void wifiStart() {
 #if FEATURE_MDNS
   if (MDNS.begin(MDNS_HOSTNAME)) MDNS.addService("http", "tcp", 80);
 #endif
+  streamStart();   // live view on port 81 (boards with PSRAM)
 
   wifiOn           = true;
   wifiLastStations = 0;
@@ -98,6 +99,7 @@ void wifiStop() {
   dnsServer.stop();
 #endif
   server.stop();
+  streamStop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
   wifiOn = false;

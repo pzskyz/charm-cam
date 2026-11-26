@@ -162,10 +162,12 @@ void proLoop() {
   if ((long)(millis() - proLockAt) < 0) return;
 #if !FEATURE_SIM
   // Keep the sensor streaming while settling: the driver only updates exposure on live frames.
+  camLock();
   camera_fb_t* fb = esp_camera_fb_get();
   if (fb) esp_camera_fb_return(fb);
   sensor_t* s = esp_camera_sensor_get();
   if (s) proApplyLock(s);
+  camUnlock();
 #endif
   proLockState = 2;
   LOG.println("Pro: exposure / white balance locked");
