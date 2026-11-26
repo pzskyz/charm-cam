@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../protocol.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -117,6 +118,8 @@ class LiveViewController extends ChangeNotifier {
         throw 'The camera runs firmware $fw: live view needs 1.5.0 or newer (Camera settings → Update)';
       }
       await link.command('wifi:1');
+      final refused = wifiRefusal(link.status);
+      if (refused != null) throw refused;
       final c = await link.readWifi();
       if (c == null) throw 'The camera did not provide Wi-Fi credentials';
       ssid = c.ssid;

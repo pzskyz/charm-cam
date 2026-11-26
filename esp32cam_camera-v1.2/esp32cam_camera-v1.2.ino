@@ -187,6 +187,8 @@ extern bool cameraIdleOff;
 void batteryInit();
 void batteryLoop();
 extern int batteryPct, batteryMv;
+bool batteryTooLowForWifi();
+bool batteryCritical();
 
 // power.ino
 void powerNoteActivity();

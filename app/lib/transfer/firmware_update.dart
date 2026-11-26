@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../protocol.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -113,6 +114,8 @@ class FirmwareUpdate extends ChangeNotifier {
     try {
       final bin = await bundle.load();
       await link.command('wifi:1');
+      final refused = wifiRefusal(link.status);
+      if (refused != null) throw refused;
       final creds = await link.readWifi();
       if (creds == null) throw 'The camera did not provide Wi-Fi credentials';
       await joiner.join(creds.ssid, creds.pass);

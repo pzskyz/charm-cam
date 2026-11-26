@@ -451,3 +451,11 @@ int _nearestStop(int us) {
 String batteryLine(CamStatus s) => s.battery < 0
     ? ''
     : 'Battery ${s.battery} %${s.batteryMv > 0 ? ' · ${(s.batteryMv / 1000).toStringAsFixed(2)} V' : ''}';
+
+/// Below this the camera refuses its hotspot (BATTERY_LOW_WIFI_PCT in config.h).
+const batteryLowWifiPct = 10;
+
+/// Why the camera just refused `wifi:1`, or null.
+String? wifiRefusal(CamStatus s) => s.res == CmdResult.blocked && s.battery >= 0 && s.battery < batteryLowWifiPct
+    ? 'Battery too low for Wi-Fi (${s.battery} %): charge the camera first'
+    : null;

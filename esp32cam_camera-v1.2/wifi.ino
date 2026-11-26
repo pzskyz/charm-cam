@@ -116,6 +116,11 @@ void wifiToggle() {
     wifiStop();
     blinkStatusWarning(1, 400, 0);
   } else {
+    if (batteryTooLowForWifi()) {   // battery.ino
+      LOG.printf("Wi-Fi refused: battery %d %%\n", batteryPct);
+      blinkStatusWarning(3, 100, 100);
+      return;
+    }
     wifiStart();
     if (wifiOn) blinkStatusWarning(2, 100, 120);
   }

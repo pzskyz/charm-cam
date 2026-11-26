@@ -9,6 +9,8 @@
 //  2. A voltage divider on BATTERY_ADC_PIN (config.h, -1 = none), e.g. GPIO33 once the red status
 //     LED is removed. The % then comes from a Li-ion voltage curve (rough, sags under load).
 // Read every BATTERY_READ_MS from the main loop.
+// Under BATTERY_LOW_WIFI_PCT the hotspot (and so live view, Wi-Fi transfer, firmware update) is
+// refused; under BATTERY_CRITICAL_PCT the red LED warns and standby comes after 5 s at most.
 
 int batteryPct = -1;   // -1 = no gauge / no divider
 int batteryMv  = 0;
@@ -35,6 +37,11 @@ static int pctFromMv(int mv) {
   return 100;
 }
 
+// Low-battery rules (only with a gauge or divider; batteryPct -1 = unknown = no limits).
+bool batteryTooLowForWifi() { return batteryPct >= 0 && batteryPct < BATTERY_LOW_WIFI_PCT; }
+bool batteryCritical()      { return batteryPct >= 0 && batteryPct < BATTERY_CRITICAL_PCT; }
+static unsigned long batteryWarnAt = 0;
+
 void batteryInit() {
 #if !FEATURE_SIM
   if (cameraOK) {   // the bus exists once the camera driver runs
@@ -53,6 +60,11 @@ void batteryInit() {
 }
 
 void batteryLoop() {
+  // Critical: two short red blinks every 30 s (not while the self-timer uses the LED).
+  if (batteryCritical() && !timerActive() && (long)(millis() - batteryWarnAt) >= 0) {
+    batteryWarnAt = millis() + 30000UL;
+    blinkStatusWarning(2, 60, 120);
+  }
   if ((long)(millis() - batteryNextAt) < 0) return;
   batteryNextAt = millis() + BATTERY_READ_MS;
 #if !FEATURE_SIM

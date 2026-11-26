@@ -133,7 +133,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.7.2"
+#define FW_VERSION "1.7.3"
 
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
 // Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
@@ -161,6 +161,8 @@
 #endif
 #define BATTERY_DIVIDER_X100 200       // 100k / 100k divider: battery = pin voltage x 2
 #define BATTERY_READ_MS      30000UL
+#define BATTERY_LOW_WIFI_PCT 10        // below: no hotspot (it draws ~0.5 W more)
+#define BATTERY_CRITICAL_PCT 5         // below: red LED warning, standby after 5 s
 #define NIGHT_XCLK_MHZ       5         // night mode sensor clock (the idle clock: known to keep streaming)
 #define PRO_LOCK_SETTLE_MS   1500      // AE/AWB lock: let auto exposure settle this long after a wake
 

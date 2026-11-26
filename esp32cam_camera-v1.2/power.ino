@@ -124,7 +124,9 @@ void powerLoop() {
 
   // lastActivityMs is also set by the BLE host task (new connection): read it once.
   unsigned long idle = millis() - lastActivityMs;
-  bool due = idleSec > 0 && idle >= (unsigned long)idleSec * 1000UL;
+  int limit = idleSec;
+  if (batteryCritical() && (limit == 0 || limit > 5)) limit = 5;   // battery.ino: save what is left
+  bool due = limit > 0 && idle >= (unsigned long)limit * 1000UL;
   if (standbyNow && !due) exitStandby();
   if (due) enterStandby();
   // Let the idle task halt the CPU instead of spinning: 20 ms in standby still catches every

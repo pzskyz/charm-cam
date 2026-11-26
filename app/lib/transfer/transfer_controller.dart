@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../protocol.dart';
 import '../link/camera_link.dart';
 import '../look/date_stamp.dart';
 import '../look/develop.dart';
@@ -105,6 +106,8 @@ class TransferController extends ChangeNotifier {
     _set(TransferPhase.joining);
     try {
       await link.command('wifi:1');
+      final refused = wifiRefusal(link.status);
+      if (refused != null) throw refused;
       final creds = await link.readWifi();
       if (creds == null) throw 'The camera did not provide Wi-Fi credentials';
       step = 'Joining ${creds.ssid}…';

@@ -216,6 +216,7 @@ class MockCameraLink extends CameraLink {
         _status = s.copyWith(idleSec: n);
         return CmdResult.ok;
       case 'wifi:1':
+        if (!s.wifi && s.battery >= 0 && s.battery < batteryLowWifiPct) return CmdResult.blocked;
         _wifiPassIssued = true;
         _passCounter++;
         _wifiTimer?.cancel();

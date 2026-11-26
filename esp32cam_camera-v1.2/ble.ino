@@ -387,6 +387,7 @@ static ActionResult bleRunCommand(const String& c) {
   if (c == "flat:1") return actionSetFlat(true);
   if (c == "flat:0") return actionSetFlat(false);
   if (c == "wifi:1") {
+    if (!wifiOn && batteryTooLowForWifi()) { blinkStatusWarning(3, 100, 100); return ACT_BLOCKED; }
     bool wasOn = wifiOn;
     wifiStartRandom();
     if (!wifiOn) return ACT_FAIL;

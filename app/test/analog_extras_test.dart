@@ -49,6 +49,19 @@ void main() {
     expect((old.battery, old.rollCount, batteryLine(old)), (-1, null, ''));
   });
 
+  test('low battery: the hotspot is refused with a clear reason', () async {
+    final link = MockCameraLink(latency: Duration.zero);
+    await link.connect();
+    link.debugSetStatus(link.status.copyWith(battery: 8));
+    final c = TransferController(link: link, joiner: NoopWifiJoiner(), saver: _Saver(), sourceFactory: MockPhotoSource.new);
+    await c.start();
+    expect(c.error, contains('Battery too low'));
+    expect(link.status.wifi, isFalse);
+    link.debugSetStatus(link.status.copyWith(battery: 40));
+    await c.start();
+    expect(c.phase, TransferPhase.ready);
+  });
+
   test('journal: notes and lab time persist; folder names match the camera', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

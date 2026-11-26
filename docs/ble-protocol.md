@@ -62,7 +62,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `lck` | AE/AWB lock: 0 off, 1 waiting for the exposure to settle, 2 locked |
 | `bkt` | bracketing 0 / 1 |
 | `q` | JPEG quality 0 fine, 1 normal, 2 basic |
-| `bat` / `bmv` | battery % and mV (battery.ino); `bat` -1 = no fuel gauge / divider fitted |
+| `bat` / `bmv` | battery % and mV (battery.ino); `bat` -1 = no fuel gauge / divider fitted. Under 10 % `wifi:1` answers `blocked` (no hotspot); under 5 % the red LED blinks twice every 30 s and standby comes after 5 s at most |
 | `rn` | rolls developed so far: the roll being shot becomes `r<rn+1>_<film>` when developed (the app keys roll notes and the lab wait on it) |
 | `nt` | night mode 0 off, 1 Night, 2 Night+ |
 | `lv` | live view running (stream.ino, port 81 on the hotspot): frames per second × 10, 0 = nobody watching. See [webcam.md](webcam.md) |
