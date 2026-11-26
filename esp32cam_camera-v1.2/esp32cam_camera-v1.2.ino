@@ -145,6 +145,23 @@ ActionResult actionFind(bool on);
 bool findActive();
 extern int intervalSec, intervalCount, intervalTotal;
 
+// pro.ino
+extern int proExpUs, proIso, proWb, jpegQ;
+extern bool proBracket;
+void proApplySensor();
+void proModeChanged();
+void proLoop();
+int  proLockStatus();
+bool proLockPending();
+bool proBracketActive();
+ActionResult proCaptureBracket();
+ActionResult actionSetExposure(const String& arg);
+ActionResult actionSetIso(const String& arg);
+ActionResult actionSetWb(const String& arg);
+ActionResult actionSetQuality(const String& arg);
+ActionResult actionSetBracket(bool on);
+ActionResult actionSetLock(bool on);
+
 // power.ino
 void powerNoteActivity();
 void powerLoop();
@@ -291,5 +308,6 @@ void loop() {
   pollControls();
   sdSpaceLoop();
   timerLoop();
+  proLoop();
   powerLoop();
 }

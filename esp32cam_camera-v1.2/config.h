@@ -133,7 +133,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.3.1"
+#define FW_VERSION "1.4.0"
 
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
 // Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
@@ -148,6 +148,10 @@
 #define STANDBY_CPU_MHZ      80        // lowest clock that keeps the BLE controller running
 #define STANDBY_LOOP_DELAY_MS 20       // main loop pace in standby
 #define SD_MIN_FREE_MB       2         // below this the shutter refuses (a photo is < 0.5 MB)
+// Pro mode (pro.ino). The OV2640 counts exposure in lines; one line at the 20 MHz sensor clock is
+// about this long (an estimate from the sensor timing, to be checked against a measurement).
+#define EXP_LINE_US          60
+#define PRO_LOCK_SETTLE_MS   1500      // AE/AWB lock: let auto exposure settle this long after a wake
 
 // 1 = text log on UART0 TX (GPIO1) at 115200 baud, 0 = silent (see log.h)
 #ifndef DEBUG_LOG

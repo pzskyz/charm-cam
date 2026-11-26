@@ -11,6 +11,7 @@ ActionResult actionCapture() {
     return ACT_BLOCKED;
   }
   if (!digitalMode && (rollDeveloped || rollFrames >= ROLL_SIZE)) return ACT_BLOCKED;
+  if (proBracketActive()) return proCaptureBracket();
   return captureAndSave().length() > 0 ? ACT_OK : ACT_FAIL;
 }
 
@@ -65,6 +66,7 @@ ActionResult actionNextFilm() {
 ActionResult actionSetMode(bool digital) {
   if (digital == digitalMode) return ACT_OK;
   digitalMode = digital;
+  proModeChanged();
   saveAppSettings();
   applyCurrentFilmLook();
   LOG.printf("Mode -> %s\n", digitalMode ? "digital" : "analog");

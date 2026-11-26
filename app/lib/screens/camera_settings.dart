@@ -22,6 +22,7 @@ class CameraSettingsScreen extends StatelessWidget {
     final size = photoSizes.where((p) => p.id == s.size).firstOrNull;
     return [
       if (size != null) '${size.w}×${size.h}',
+      if (s.expUs != null && s.quality > 0) qualityNames[s.quality],
       if (s.flat) 'Flat',
       if (s.idleSec >= 0) 'standby ${t(s.idleSec)}',
     ].join(' · ');
@@ -38,6 +39,7 @@ class CameraSettingsScreen extends StatelessWidget {
                 ? const Center(child: Text('Camera not connected'))
                 : ListView(padding: const EdgeInsets.all(16), children: [
                     if (s.sizeMax.isNotEmpty) _SizePicker(status: s, link: link),
+                    if (s.expUs != null) _QualityPicker(status: s, link: link),
                     SwitchListTile(
                       key: const Key('flat'),
                       contentPadding: EdgeInsets.zero,
@@ -102,6 +104,37 @@ class _PowerCard extends StatelessWidget {
                 'Nothing goes idle while Wi-Fi is on or a transfer runs. '
                 'To save the battery for real, use the power switch.',
                 style: TextStyle(fontSize: 12)),
+          ),
+        ]),
+      );
+}
+
+/// JPEG quality: Fine is the best the sensor does reliably, Basic gives the smallest files.
+class _QualityPicker extends StatelessWidget {
+  const _QualityPicker({required this.status, required this.link});
+  final CamStatus status;
+  final CameraLink link;
+
+  static const _hint = ['largest files, most detail', 'about 40% smaller', 'about 60% smaller, for many shots'];
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('JPEG quality'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            for (var i = 0; i < qualityNames.length; i++)
+              ChoiceChip(
+                key: Key('q-$i'),
+                label: Text(qualityNames[i]),
+                selected: status.quality == i,
+                onSelected: status.quality == i ? null : (_) => link.command('q:$i'),
+              ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('${qualityNames[status.quality.clamp(0, 2)]}: ${_hint[status.quality.clamp(0, 2)]}', style: const TextStyle(fontSize: 12)),
           ),
         ]),
       );

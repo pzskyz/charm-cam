@@ -55,6 +55,12 @@ class CamStatus {
   final int timerLeft, intervalSec, intervalCount, intervalTotal;
   /// Firmware version ('' = older firmware that does not say).
   final String firmware;
+  /// Pro mode (digital only): shutter in µs and ISO (0 = auto), white balance (-1 = the film's, 0..4
+  /// see [wbNames]), AE/AWB lock (0 off, 1 settling, 2 locked), bracketing. [expUs] null = firmware
+  /// without pro mode. [quality]: JPEG 0 fine, 1 normal, 2 basic.
+  final int? expUs;
+  final int iso, wb, lock, quality;
+  final bool bracket;
   final CmdResult res;
 
   const CamStatus({
@@ -81,6 +87,12 @@ class CamStatus {
     this.intervalCount = 0,
     this.intervalTotal = 0,
     this.firmware = '',
+    this.expUs,
+    this.iso = 0,
+    this.wb = -1,
+    this.lock = 0,
+    this.bracket = false,
+    this.quality = 0,
     this.res = CmdResult.ok,
   });
 
@@ -116,6 +128,12 @@ class CamStatus {
         intervalCount: j['ivc'] as int? ?? 0,
         intervalTotal: j['ivn'] as int? ?? 0,
         firmware: j['fw'] as String? ?? '',
+        expUs: j['ex'] as int?,
+        iso: j['iso'] as int? ?? 0,
+        wb: j['wb'] as int? ?? -1,
+        lock: j['lck'] as int? ?? 0,
+        bracket: (j['bkt'] as int? ?? 0) != 0,
+        quality: j['q'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -147,6 +165,7 @@ class CamStatus {
         'ivc': intervalCount,
         'ivn': intervalTotal,
         if (firmware.isNotEmpty) 'fw': firmware,
+        if (expUs != null) ...{'ex': expUs, 'iso': iso, 'wb': wb, 'lck': lock, 'bkt': bracket ? 1 : 0, 'q': quality},
         'res': res.name,
       });
 
@@ -174,6 +193,12 @@ class CamStatus {
     int? intervalCount,
     int? intervalTotal,
     String? firmware,
+    int? expUs,
+    int? iso,
+    int? wb,
+    int? lock,
+    bool? bracket,
+    int? quality,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -200,6 +225,12 @@ class CamStatus {
         intervalCount: intervalCount ?? this.intervalCount,
         intervalTotal: intervalTotal ?? this.intervalTotal,
         firmware: firmware ?? this.firmware,
+        expUs: expUs ?? this.expUs,
+        iso: iso ?? this.iso,
+        wb: wb ?? this.wb,
+        lock: lock ?? this.lock,
+        bracket: bracket ?? this.bracket,
+        quality: quality ?? this.quality,
         res: res ?? this.res,
       );
 }
@@ -303,3 +334,40 @@ enum SdState { unknown, missing, full, low, ok }
   final text = 'SD ${size(free)} free of ${size(total)} · ~$left photos left';
   return (state: left < 50 ? SdState.low : SdState.ok, photosLeft: left, text: left < 50 ? 'SD card almost full · ~$left photos left' : text);
 }
+
+// ---- Pro mode (pro.ino) ----
+
+/// Shutter speeds offered in pro mode, in µs (the camera converts to sensor lines, so they are
+/// approximate). The OV2640 cannot expose longer than about 1/15 s.
+const shutterSteps = <({int us, String label})>[
+  (us: 500, label: '1/2000'),
+  (us: 1000, label: '1/1000'),
+  (us: 2000, label: '1/500'),
+  (us: 4000, label: '1/250'),
+  (us: 8000, label: '1/125'),
+  (us: 16667, label: '1/60'),
+  (us: 33333, label: '1/30'),
+  (us: 66667, label: '1/15'),
+];
+
+const isoSteps = [100, 200, 400, 800, 1600, 3200];
+
+/// JPEG quality choices, index = status `q`.
+const qualityNames = ['Fine', 'Normal', 'Basic'];
+
+String shutterLabel(int us) {
+  for (final s in shutterSteps) {
+    if (s.us == us) return s.label;
+  }
+  return us >= 1000000 ? '${us ~/ 1000000} s' : '1/${(1000000 / us).round()}';
+}
+
+/// One line about the pro settings in use, '' when everything is automatic.
+String proSummary(CamStatus s) => [
+      if ((s.expUs ?? 0) > 0) shutterLabel(s.expUs!),
+      if (s.iso > 0) 'ISO ${s.iso}',
+      if (s.wb >= 0) 'WB ${wbNames[s.wb]}',
+      if (s.lock == 2) 'AE-L',
+      if (s.lock == 1) 'locking…',
+      if (s.bracket) 'Bracketing',
+    ].join(' · ');

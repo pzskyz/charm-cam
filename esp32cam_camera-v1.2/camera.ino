@@ -317,6 +317,7 @@ void applyFilmLook(const String& id) {
   s->set_ae_level(s, f.ae);
   s->set_gainceiling(s, (gainceiling_t)(f.gain < 0 ? camDefaultGain : f.gain));
 #endif
+  proApplySensor();   // pro mode overrides (digital), JPEG quality
   LOG.printf("Film look applied: %s\n", FILM_DEFAULTS[idx].id);
 }
 

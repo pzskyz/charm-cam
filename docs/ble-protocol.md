@@ -56,6 +56,12 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `flat` | Flat mode on/off |
 | `pw` | power state: 0 awake, 1 awake with the sensor still off (it starts with the next shot), 2 standby (sensor off, CPU slowed, SD unmounted, slow BLE link; still connected) |
 | `fw` | firmware version (`FW_VERSION` in config.h); absent on older firmware |
+| `ex` | pro mode shutter time in µs, 0 = auto exposure (absent: firmware without pro mode) |
+| `iso` | pro mode ISO 100..3200, 0 = auto gain |
+| `wb` | pro mode white balance, -1 = the film preset's, 0..4 auto / sunny / cloudy / office / home |
+| `lck` | AE/AWB lock: 0 off, 1 waiting for the exposure to settle, 2 locked |
+| `bkt` | bracketing 0 / 1 |
+| `q` | JPEG quality 0 fine, 1 normal, 2 basic |
 | `sdf`, `sdt` | SD card free / total MB; -1 = no card. The shutter refuses (`fail`, 3 red blinks) with no card or under 2 MB free |
 | `lkb` | size of the newest photo in KB (0 = none yet this boot); the app estimates photos left from it |
 | `ids` | standby after this many idle seconds, 0 = never (absent on older firmware) |
@@ -77,6 +83,12 @@ characteristic. Always read Status once after connecting.
 | Command | Effect |
 |---|---|
 | `cap` | take a photo (same rules as the shutter button) |
+| `exp:<us>` | pro mode (digital only; analog keeps everything automatic): manual shutter, 50..1000000 µs, `exp:0` = auto. Converted to sensor lines with `EXP_LINE_US` (approximate); the OV2640 tops out near 1/15 s. Persisted. Clears the lock |
+| `iso:<n>` | manual gain, ISO 100..3200 (1x..31x), `iso:0` = auto. Persisted. Clears the lock |
+| `wb:film` / `wb:<0..4>` | white balance from the film preset, or a fixed preset. Persisted. Clears the lock |
+| `lock:1` / `lock:0` | AE/AWB lock (digital only, else `blocked`): wakes the sensor, waits `PRO_LOCK_SETTLE_MS` for the auto exposure to settle, then stops AEC/AGC/AWB where they are (`lck` 1 → 2). Not persisted; leaving digital mode drops it |
+| `bkt:1` / `bkt:0` | bracketing (digital only): every shot (button, `cap`, timer, interval) makes 3 photos: normal, −1, +1 (manual shutter: half / double time; auto: AE level −2 / +2). Not while an auto exposure is locked. Persisted |
+| `q:<0..2>` | JPEG quality fine / normal / basic (sensor quality 6 / 10 / 16; boards without PSRAM start at 10). Applied at once. Persisted |
 | `find` / `find:0` | find the camera: 8 s of short double flash pulses and a fast red blink; `find:0` stops early |
 | `wake` | leave standby / sensor-off now (any command also leaves standby) |
 | `timer:<s>` | self-timer: one photo after s seconds (2..60); `timer:0` cancels. The red LED blinks each second, fast for the last 2 s; a shutter press during the count cancels it. `blocked` when no photo could be taken (analog: no film / roll full). Status `tmr` = seconds left |
