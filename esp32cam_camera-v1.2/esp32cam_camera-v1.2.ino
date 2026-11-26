@@ -31,6 +31,7 @@
 #else
 #include "esp_camera.h"
 #include "SD_MMC.h"
+#include "esp_http_server.h"   // live view (stream.ino)
 #endif
 #include "WiFi.h"
 #include "WebServer.h"
@@ -164,6 +165,19 @@ ActionResult actionSetWb(const String& arg);
 ActionResult actionSetQuality(const String& arg);
 ActionResult actionSetBracket(bool on);
 ActionResult actionSetLock(bool on);
+
+// stream.ino
+void camLock();
+void camUnlock();
+void streamBeforeCapture();
+void streamAfterCapture();
+bool streamRunning();
+int  streamFps10();
+void streamStart();
+void streamStop();
+extern int camWarmFrames;
+void sensorWake();
+extern bool cameraIdleOff;
 
 // power.ino
 void powerNoteActivity();

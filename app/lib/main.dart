@@ -15,6 +15,7 @@ import 'presets/preset_store.dart';
 import 'store/catalog.dart';
 import 'transfer/download_log.dart';
 import 'transfer/geotag.dart';
+import 'transfer/live_view.dart';
 import 'transfer/photo_album.dart';
 import 'transfer/sync_controller.dart';
 import 'screens/home.dart';
@@ -59,6 +60,7 @@ Future<void> main() async {
         album: album,
         transferFactory: (l) => TransferController(
             link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp),
+        liveFactory: (l) => LiveViewController(link: l, joiner: NoopWifiJoiner(), open: mockLiveStream),
       )
     : CharmCamApp(
         looks: looks,
@@ -91,11 +93,13 @@ class CharmCamApp extends StatelessWidget {
     this.catalog,
     this.sync,
     this.album,
+    this.liveFactory,
   });
   final PhotoAlbum? album;
   final SyncController? sync;
   final CatalogRepo? catalog;
   final ExportHistory? history;
+  final LiveViewFactory? liveFactory;
 
   /// Stores, picker and saver default to in-memory / real ones (tests override them).
   factory CharmCamApp({
@@ -110,6 +114,7 @@ class CharmCamApp extends StatelessWidget {
     PhotoAlbum? album,
     PhotoPicker? picker,
     PhotoSaver? saver,
+    LiveViewFactory? liveFactory,
   }) {
     final l = looks ?? LookStore();
     return CharmCamApp._(
@@ -124,6 +129,7 @@ class CharmCamApp extends StatelessWidget {
       album: album,
       picker: picker ?? AndroidPhotoPicker(),
       saver: saver ?? GallerySaver(),
+      liveFactory: liveFactory,
     );
   }
   final CameraLink link;
@@ -140,6 +146,6 @@ class CharmCamApp extends StatelessWidget {
           colorSchemeSeed: const Color(0xFFB5651D),
           useMaterial3: true,
         ),
-        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver),
+        home: HomeScreen(link: link, transferFactory: transferFactory, looks: looks, presets: presets, history: history, catalog: catalog, sync: sync, album: album, picker: picker, saver: saver, liveFactory: liveFactory),
       );
 }

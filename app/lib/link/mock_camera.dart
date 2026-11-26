@@ -297,3 +297,14 @@ class MockCameraLink extends CameraLink {
     return WifiCreds('Charm-Cam', 'mock${_passCounter.toString().padLeft(8, '0')}');
   }
 }
+
+/// Mock mode live view: a few colour frames a second in the camera's MJPEG framing.
+Future<Stream<List<int>>> mockLiveStream(Uri url) async {
+  var n = 0;
+  return Stream<List<int>>.periodic(const Duration(milliseconds: 200), (_) {
+    n++;
+    final pic = img.Image(width: 64, height: 48)..clear(img.ColorRgb8((n * 25) & 255, 90, 160));
+    final jpg = img.encodeJpg(pic);
+    return [...'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n'.codeUnits, ...jpg, 13, 10];
+  });
+}

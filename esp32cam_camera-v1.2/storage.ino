@@ -285,6 +285,9 @@ String captureAndSave() {
     LOG.println("Camera is not running");
     return "";
   }
+  // The live view (stream.ino) shares the sensor: hold it for this photo.
+  camLock();
+  streamBeforeCapture();
   // With CAMERA_GRAB_LATEST the newest frame is returned; drop one more so a
   // film look that was just applied has reached the image.
   int drop = 1 + camWarmFrames;   // more after a sensor start: auto exposure / white balance need a few frames
@@ -302,6 +305,8 @@ String captureAndSave() {
   if (flashEnabled) digitalWrite(LED_FLASH_PIN, LOW);
 
   if (!fb) {
+    streamAfterCapture();
+    camUnlock();
     LOG.println("Frame capture failed");
     return "";
   }
@@ -342,6 +347,8 @@ String captureAndSave() {
 
 #if !FEATURE_SIM
   esp_camera_fb_return(fb);
+  streamAfterCapture();
+  camUnlock();
 #endif
 
   if (!digitalMode && rollFrames >= ROLL_SIZE) {
