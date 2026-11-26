@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
 import '../link/camera_link.dart';
 import '../protocol.dart';
+import '../transfer/firmware_update.dart';
+import '../transfer/wifi_joiner.dart';
 
 /// The detailed camera settings, kept off the main Camera tab: photo size, Flat mode and the idle power policy.
 class CameraSettingsScreen extends StatelessWidget {
-  const CameraSettingsScreen({super.key, required this.link});
+  const CameraSettingsScreen({super.key, required this.link, this.firmware, this.updateFactory});
   final CameraLink link;
+
+  /// The firmware inside the app (resolves to null: none bundled, no update offered).
+  /// Default: the app's assets.
+  final Future<FirmwareBundle?>? firmware;
+  final FirmwareUpdate Function(CameraLink link, FirmwareBundle fw)? updateFactory;
+
+  static final Future<FirmwareBundle?> _bundled = FirmwareBundle.fromAssets();
 
   /// One line for the Camera tab.
   static String summary(CamStatus s) {
@@ -41,6 +50,11 @@ class CameraSettingsScreen extends StatelessWidget {
                       const Divider(),
                       _PowerCard(status: s, link: link),
                     ],
+                    const Divider(),
+                    FutureBuilder<FirmwareBundle?>(
+                      future: firmware ?? _bundled,
+                      builder: (_, snap) => _FirmwareCard(link: link, bundle: snap.data, updateFactory: updateFactory),
+                    ),
                   ]),
           );
         },
@@ -122,3 +136,77 @@ class _SizePicker extends StatelessWidget {
   }
 }
 
+
+/// Camera firmware version, and an update from the copy inside the app when that one is newer.
+class _FirmwareCard extends StatefulWidget {
+  const _FirmwareCard({required this.link, this.bundle, this.updateFactory});
+  final CameraLink link;
+  final FirmwareBundle? bundle;
+  final FirmwareUpdate Function(CameraLink link, FirmwareBundle fw)? updateFactory;
+  @override
+  State<_FirmwareCard> createState() => _FirmwareCardState();
+}
+
+class _FirmwareCardState extends State<_FirmwareCard> {
+  FirmwareUpdate? _run;
+
+  @override
+  void dispose() {
+    _run?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start(FirmwareBundle b) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Update the camera to ${b.version}?'),
+        content: const Text('The camera starts its hotspot, the phone joins it and sends the firmware (about a minute). '
+            'The camera then restarts and the app reconnects. Keep the camera powered and close to the phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('fw-go'), onPressed: () => Navigator.pop(c, true), child: const Text('Update')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final u = (widget.updateFactory ?? (l, fw) => FirmwareUpdate(link: l, joiner: AndroidWifiJoiner(), bundle: fw))(widget.link, b);
+    setState(() => _run = u);
+    await u.run();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cam = widget.link.status.firmware;
+    final b = widget.bundle;
+    final newer = b != null && compareVersions(b.version, cam) > 0;
+    final u = _run;
+    return ListenableBuilder(
+      listenable: u ?? widget.link,
+      builder: (context, _) {
+        final busy = u != null && (u.phase == FwPhase.joining || u.phase == FwPhase.uploading || u.phase == FwPhase.rebooting);
+        final line = switch (u?.phase) {
+          FwPhase.joining => 'Joining the camera hotspot…',
+          FwPhase.uploading => 'Sending firmware… ${((u?.progress ?? 0) * 100).round()}%',
+          FwPhase.rebooting => 'Camera is restarting…',
+          FwPhase.done => 'Updated to ${b?.version}',
+          FwPhase.failed => 'Update failed: ${u?.error}',
+          _ => newer ? 'Version ${b.version} is available' : (b == null ? '' : 'Up to date'),
+        };
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ListTile(
+            key: const Key('firmware'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.memory),
+            title: Text('Camera firmware ${cam.isEmpty ? '(older, version unknown)' : cam}'),
+            subtitle: line.isEmpty ? null : Text(line, key: const Key('fw-line')),
+            trailing: newer && !busy && u?.phase != FwPhase.done
+                ? FilledButton.tonal(key: const Key('fw-update'), onPressed: () => _start(b), child: const Text('Update'))
+                : null,
+          ),
+          if (busy) LinearProgressIndicator(value: u.phase == FwPhase.uploading ? u.progress : null),
+        ]);
+      },
+    );
+  }
+}

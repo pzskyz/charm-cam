@@ -1,3 +1,6 @@
+# Firmware bundled into the app by tools/bundle_firmware.sh
+app/assets/firmware/version.txt
+
 # Arduino build artifacts
 build/
 *.elf

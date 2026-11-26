@@ -76,9 +76,44 @@ ActionResult actionSetInterval(const String& arg) {
   return ACT_OK;
 }
 
+// ---- "find my camera" (BLE `find`): 8 s of short flash pulses and a fast red blink ----
+static unsigned long findUntil = 0, findStepAt = 0;
+static uint8_t findStep = 0;
+
+bool findActive() { return findUntil != 0; }
+
+ActionResult actionFind(bool on) {
+  if (!on) {
+    findUntil = 0;
+    digitalWrite(LED_FLASH_PIN, LOW);
+    digitalWrite(STATUS_LED_PIN, HIGH);
+    return ACT_OK;
+  }
+  findUntil = millis() + 8000UL;
+  if (findUntil == 0) findUntil = 1;
+  findStepAt = 0;
+  findStep = 0;
+  LOG.println("Find: blinking");
+  return ACT_OK;
+}
+
+static void findLoop(unsigned long now) {
+  if (!findUntil) return;
+  if ((long)(now - findUntil) >= 0) { actionFind(false); return; }
+  if ((long)(now - findStepAt) < 0) return;
+  // Two 30 ms flash pulses, then a pause: visible across a room, not blinding, little battery.
+  static const uint16_t pattern[] = {30, 120, 30, 520};
+  bool lit = (findStep % 2) == 0;
+  digitalWrite(LED_FLASH_PIN, lit ? HIGH : LOW);
+  digitalWrite(STATUS_LED_PIN, (findStep / 2) % 2 ? HIGH : LOW);
+  findStepAt = now + pattern[findStep % 4];
+  findStep++;
+}
+
 // Called every loop().
 void timerLoop() {
   unsigned long now = millis();
+  findLoop(now);
   if (timerFireAt) {
     long left = (long)(timerFireAt - now);
     if (left <= 0) {

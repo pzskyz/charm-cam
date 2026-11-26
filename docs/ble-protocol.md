@@ -55,6 +55,7 @@ disconnected. Bonds persist in NVS (NimBLE keeps a few; the oldest is evicted).
 | `mode` | `analog` or `digital` |
 | `flat` | Flat mode on/off |
 | `pw` | power state: 0 awake, 1 awake with the sensor still off (it starts with the next shot), 2 standby (sensor off, CPU slowed, SD unmounted, slow BLE link; still connected) |
+| `fw` | firmware version (`FW_VERSION` in config.h); absent on older firmware |
 | `sdf`, `sdt` | SD card free / total MB; -1 = no card. The shutter refuses (`fail`, 3 red blinks) with no card or under 2 MB free |
 | `lkb` | size of the newest photo in KB (0 = none yet this boot); the app estimates photos left from it |
 | `ids` | standby after this many idle seconds, 0 = never (absent on older firmware) |
@@ -76,6 +77,7 @@ characteristic. Always read Status once after connecting.
 | Command | Effect |
 |---|---|
 | `cap` | take a photo (same rules as the shutter button) |
+| `find` / `find:0` | find the camera: 8 s of short double flash pulses and a fast red blink; `find:0` stops early |
 | `wake` | leave standby / sensor-off now (any command also leaves standby) |
 | `timer:<s>` | self-timer: one photo after s seconds (2..60); `timer:0` cancels. The red LED blinks each second, fast for the last 2 s; a shutter press during the count cancels it. `blocked` when no photo could be taken (analog: no film / roll full). Status `tmr` = seconds left |
 | `interval:<s>,<n>` / `interval:0` | interval shooting: one photo every s seconds (5..3600), n photos (0..9999, 0 = until stopped), the first one s seconds after the command; `interval:0` stops. The camera counts by itself (the phone may sleep or leave) and goes to standby between photos as usual. Stops by itself when a photo fails (roll full, SD full, no card). Status `iv` (0 = off), `ivc` taken, `ivn` planned |

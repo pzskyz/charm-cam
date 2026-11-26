@@ -53,6 +53,8 @@ class CamStatus {
   /// Self-timer seconds left (0 = none). Interval: every [intervalSec] s (0 = off), [intervalCount]
   /// photos taken in this run, [intervalTotal] planned (0 = until stopped).
   final int timerLeft, intervalSec, intervalCount, intervalTotal;
+  /// Firmware version ('' = older firmware that does not say).
+  final String firmware;
   final CmdResult res;
 
   const CamStatus({
@@ -78,6 +80,7 @@ class CamStatus {
     this.intervalSec = 0,
     this.intervalCount = 0,
     this.intervalTotal = 0,
+    this.firmware = '',
     this.res = CmdResult.ok,
   });
 
@@ -112,6 +115,7 @@ class CamStatus {
         intervalSec: j['iv'] as int? ?? 0,
         intervalCount: j['ivc'] as int? ?? 0,
         intervalTotal: j['ivn'] as int? ?? 0,
+        firmware: j['fw'] as String? ?? '',
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -142,6 +146,7 @@ class CamStatus {
         'iv': intervalSec,
         'ivc': intervalCount,
         'ivn': intervalTotal,
+        if (firmware.isNotEmpty) 'fw': firmware,
         'res': res.name,
       });
 
@@ -168,6 +173,7 @@ class CamStatus {
     int? intervalSec,
     int? intervalCount,
     int? intervalTotal,
+    String? firmware,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -193,6 +199,7 @@ class CamStatus {
         intervalSec: intervalSec ?? this.intervalSec,
         intervalCount: intervalCount ?? this.intervalCount,
         intervalTotal: intervalTotal ?? this.intervalTotal,
+        firmware: firmware ?? this.firmware,
         res: res ?? this.res,
       );
 }

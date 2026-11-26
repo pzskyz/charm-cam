@@ -6,6 +6,7 @@ import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
 import 'download_log.dart';
+import 'geotag.dart';
 import 'photo_saver.dart';
 import 'photo_source.dart';
 
@@ -23,6 +24,7 @@ class SyncController extends ChangeNotifier {
     this.lookOf,
     this.prefs,
     this.stamp,
+    this.geotag,
     this.retryDelay = const Duration(seconds: 2),
   }) : enabled = prefs?.getBool(_kOn) ?? true;
 
@@ -38,6 +40,9 @@ class SyncController extends ChangeNotifier {
 
   /// Print the capture date on synced photos (null: no such option).
   final DateStampPref? stamp;
+
+  /// Add the phone's position to photos taken just now (null: no such option).
+  final GeotagPref? geotag;
 
   bool enabled;
 
@@ -253,6 +258,7 @@ class SyncController extends ChangeNotifier {
       // An undecodable photo (or one with nothing to do) is saved as it came, never lost.
       out = await developJpeg(bytes, look, dateStamp: dated) ?? bytes;
     }
+    if (geotag != null) out = await geotag!.apply(out);
     final base = p.name.replaceAll(RegExp(r'\.jpe?g$', caseSensitive: false), '');
     await saver.save(out, base);
     await log.add(PhotoRef('', p.name), bytes.length);

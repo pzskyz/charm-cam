@@ -95,6 +95,14 @@ void main() {
     expect(find.byKey(const Key('interval-running')), findsNothing);
   });
 
+  testWidgets('find button asks the camera to blink', (t) async {
+    final link = await _app(t);
+    await t.tap(find.byKey(const Key('find')));
+    await t.pump();
+    expect(link.status.res, CmdResult.ok);
+    await t.pump(const Duration(seconds: 2));   // let the tooltip timer run out
+  });
+
   test('mock rejects bad timer / interval values', () async {
     final m = MockCameraLink(latency: Duration.zero);
     await m.connect();
