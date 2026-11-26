@@ -10,14 +10,41 @@
 //              (after the sensor has settled), for a series that should not drift. Not saved.
 //   bkt:1|0    bracketing: every shot becomes 3 photos (normal, darker, brighter)
 //   q:0|1|2    JPEG quality fine / normal / basic (smaller files)
+//   night:0|1|2  night mode: the sensor runs slower so one frame (and so the longest exposure) lasts
+//              longer. 1: sensor clock NIGHT_XCLK_MHZ (4x, auto exposure up to ~1/4 s), the clock the
+//              idle policy already uses. 2: also the sensor's own clock divider halved again (8x,
+//              ~1/2 s; experimental). Live view and the time to take a photo slow down the same way.
 // In analog mode only the film preset counts: everything automatic, nothing locked.
-// Status: ex, iso, wb (-1 = film), lck (0 off, 1 settling, 2 locked), bkt, q.
+// Status: ex, iso, wb (-1 = film), lck (0 off, 1 settling, 2 locked), bkt, q, nt.
 
 int  proExpUs   = 0;
 int  proIso     = 0;
 int  proWb      = -1;
 bool proBracket = false;
 int  jpegQ      = 0;
+int  proNight   = 0;
+static int nightXclkNow = 0;      // sensor clock (MHz) set here while awake, 0 = not yet
+static int clkrcBase = -1, clkrcWritten = -1;   // CLKRC before night 2, and what night 2 wrote
+
+static int nightLevel() { return digitalMode ? proNight : 0; }
+
+// Sensor clock while awake: the normal one, or the slow night one.
+int camAwakeXclkMhz() {
+#if FEATURE_SIM
+  return 20;
+#else
+  return nightLevel() > 0 ? NIGHT_XCLK_MHZ : xclkHz / 1000000;
+#endif
+}
+void nightNoteXclk(int mhz) { nightXclkNow = mhz; }
+
+// How long one exposure line is now (µs): EXP_LINE_US at 20 MHz, longer with a slower clock.
+static long camLineUs() {
+  int mhz = camAwakeXclkMhz();
+  long us = (long)EXP_LINE_US * 20L / (mhz > 0 ? mhz : 20);
+  if (nightLevel() == 2) us *= 2;
+  return us;
+}
 static uint8_t       proLockState = 0;   // 0 off, 1 waiting for the sensor to settle, 2 locked
 static unsigned long proLockAt    = 0;
 
@@ -36,7 +63,7 @@ bool proLockPending() { return proLockState == 1; }
 // Exposure in sensor lines for a shutter time. A slower sensor clock (the 10 MHz fallback) makes
 // every line longer.
 static int proExpLines(long us) {
-  long lineUs = (long)EXP_LINE_US * 20000000L / (xclkHz > 0 ? xclkHz : 20000000L);
+  long lineUs = camLineUs();
   long lines = (us + lineUs / 2) / lineUs;
   if (lines < 1) lines = 1;
   if (lines > 1200) lines = 1200;
@@ -49,6 +76,37 @@ static int proGainIdx(int iso) {
   if (idx < 0) idx = 0;
   if (idx > 30) idx = 30;
   return idx;
+}
+
+// Night mode clocks. Not while the sensor idles (sensorWake() puts the awake clock back).
+// CLKRC (sensor bank 0x11): bits 5..0 divide the clock by (n + 1). The driver rewrites it on every
+// frame size change, so night 2 checks whether its own value is still there.
+static void nightApplyClock(sensor_t* s) {
+  if (cameraIdleOff) return;
+  int mhz = camAwakeXclkMhz();
+  if (mhz != nightXclkNow) {
+    s->set_xclk(s, LEDC_TIMER_0, mhz);
+    nightXclkNow = mhz;
+    camWarmFrames += 3;
+  }
+  if (!s->get_reg || !s->set_reg) return;
+  int cur = s->get_reg(s, 0x111, 0xFF);
+  if (cur < 0) return;
+  if (nightLevel() == 2) {
+    if (cur != clkrcWritten) {
+      clkrcBase = cur;
+      int div = ((cur & 0x3F) + 1) * 2 - 1;
+      if (div > 0x3F) div = 0x3F;
+      clkrcWritten = (cur & 0xC0) | div;
+      s->set_reg(s, 0x111, 0xFF, clkrcWritten);
+      camWarmFrames += 3;
+      LOG.printf("Night: CLKRC 0x%02x -> 0x%02x\n", cur, clkrcWritten);
+    }
+  } else if (clkrcWritten >= 0) {
+    if (cur == clkrcWritten && clkrcBase >= 0) s->set_reg(s, 0x111, 0xFF, clkrcBase);
+    clkrcWritten = -1;
+    camWarmFrames += 3;
+  }
 }
 
 static void proApplyLock(sensor_t* s) {
@@ -66,6 +124,7 @@ void proApplySensor() {
   int q = JPEG_Q_VALUE[jpegQ];
   if (!psramFound() && q < 10) q = 10;   // the DRAM frame buffer was sized for quality 10
   s->set_quality(s, q);
+  nightApplyClock(s);
   if (!digitalMode) {
     s->set_exposure_ctrl(s, 1);
     s->set_gain_ctrl(s, 1);
@@ -124,6 +183,21 @@ ActionResult actionSetQuality(const String& arg) {
   jpegQ = arg[0] - '0';
   saveAppSettings();
   proReapply();
+  return ACT_OK;
+}
+
+ActionResult actionSetNight(const String& arg) {
+  if (arg.length() != 1 || arg[0] < '0' || arg[0] > '2') return ACT_BAD;
+  int n = arg[0] - '0';
+  if (n > 0 && !digitalMode) return ACT_BLOCKED;
+  camLock();   // the live view must not grab a frame while the clock changes
+  proNight = n;
+  proLockState = 0;
+  if (cameraIdleOff) sensorWake();
+  saveAppSettings();
+  proReapply();
+  camUnlock();
+  LOG.printf("Night mode %d\n", n);
   return ACT_OK;
 }
 
@@ -190,8 +264,7 @@ void proReadExposure() {
   int g = s->get_reg(s, 0x100, 0xFF);
   if (r45 < 0 || r10 < 0 || r04 < 0 || g < 0) return;
   long lines = ((long)(r45 & 0x3F) << 10) | ((long)r10 << 2) | (r04 & 0x03);
-  long lineUs = (long)EXP_LINE_US * 20000000L / (xclkHz > 0 ? xclkHz : 20000000L);
-  lastExpUs = (uint32_t)(lines * lineUs);
+  lastExpUs = (uint32_t)(lines * camLineUs());
   // gain x16, then ISO = gain x 100
   long gain16 = (16 + (g & 0x0F));
   for (int b = 4; b < 8; b++) if (g & (1 << b)) gain16 *= 2;

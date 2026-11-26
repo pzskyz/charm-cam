@@ -65,6 +65,8 @@ class CamStatus {
   final int lastExpUs, lastIso;
   /// Live view running on the camera: frames per second x10 (0 = nobody watching).
   final int liveFps10;
+  /// Night mode (digital): 0 off, 1 sensor 4x slower (up to ~1/4 s), 2 8x (~1/2 s, experimental).
+  final int night;
   final CmdResult res;
 
   const CamStatus({
@@ -100,6 +102,7 @@ class CamStatus {
     this.lastExpUs = 0,
     this.lastIso = 0,
     this.liveFps10 = 0,
+    this.night = 0,
     this.res = CmdResult.ok,
   });
 
@@ -144,6 +147,7 @@ class CamStatus {
         lastExpUs: j['lex'] as int? ?? 0,
         lastIso: j['liso'] as int? ?? 0,
         liveFps10: j['lv'] as int? ?? 0,
+        night: j['nt'] as int? ?? 0,
         res: parseResult(j['res'] as String?),
       );
     } catch (_) {
@@ -179,6 +183,7 @@ class CamStatus {
         if (lastExpUs > 0) 'lex': lastExpUs,
         if (lastIso > 0) 'liso': lastIso,
         if (liveFps10 > 0) 'lv': liveFps10,
+        if (night > 0) 'nt': night,
         'res': res.name,
       });
 
@@ -215,6 +220,7 @@ class CamStatus {
     int? lastExpUs,
     int? lastIso,
     int? liveFps10,
+    int? night,
     CmdResult? res,
   }) =>
       CamStatus(
@@ -250,6 +256,7 @@ class CamStatus {
         lastExpUs: lastExpUs ?? this.lastExpUs,
         lastIso: lastIso ?? this.lastIso,
         liveFps10: liveFps10 ?? this.liveFps10,
+        night: night ?? this.night,
         res: res ?? this.res,
       );
 }
@@ -369,13 +376,28 @@ const shutterSteps = <({int us, String label})>[
   (us: 66667, label: '1/15'),
 ];
 
+/// Longer shutter speeds, offered in night mode (the sensor runs slower): up to 1/4 s, or 1/2 s in Night+.
+const nightShutterSteps = <({int us, String label})>[
+  (us: 125000, label: '1/8'),
+  (us: 250000, label: '1/4'),
+  (us: 500000, label: '1/2'),
+];
+
+const nightNames = ['Off', 'Night', 'Night+'];
+
+/// Shutter choices for the night level (the slowest ones only when the sensor can expose that long).
+List<({int us, String label})> shutterChoices(int night) => [
+      ...shutterSteps,
+      if (night >= 1) ...nightShutterSteps.where((s) => s.us <= (night >= 2 ? 500000 : 250000)),
+    ];
+
 const isoSteps = [100, 200, 400, 800, 1600, 3200];
 
 /// JPEG quality choices, index = status `q`.
 const qualityNames = ['Fine', 'Normal', 'Basic'];
 
 String shutterLabel(int us) {
-  for (final s in shutterSteps) {
+  for (final s in [...shutterSteps, ...nightShutterSteps]) {
     if (s.us == us) return s.label;
   }
   return us >= 1000000 ? '${us ~/ 1000000} s' : '1/${(1000000 / us).round()}';
@@ -389,6 +411,7 @@ String proSummary(CamStatus s) => [
       if (s.lock == 2) 'AE-L',
       if (s.lock == 1) 'locking…',
       if (s.bracket) 'Bracketing',
+      if (s.night > 0) nightNames[s.night.clamp(0, 2)],
     ].join(' · ');
 
 /// "1/120 s · ISO 400" for the newest photo, '' when the camera does not say.

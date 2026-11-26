@@ -438,8 +438,23 @@ class _ProTile extends StatelessWidget {
       children: [
         _chips('Shutter', [
           (key: 'exp-0', label: 'Auto', on: exp == 0, cmd: 'exp:0'),
-          for (final st in shutterSteps) (key: 'exp-${st.us}', label: st.label, on: exp == st.us, cmd: 'exp:${st.us}'),
+          for (final st in shutterChoices(s.night)) (key: 'exp-${st.us}', label: st.label, on: exp == st.us, cmd: 'exp:${st.us}'),
         ]),
+        _chips('Night mode', [
+          for (var i = 0; i < nightNames.length; i++)
+            (key: 'night-$i', label: i == 2 ? 'Night+ (test)' : nightNames[i], on: s.night == i, cmd: 'night:$i'),
+        ]),
+        if (s.night > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              s.night == 2
+                  ? 'Sensor 8x slower: exposures up to ~1/2 s. Experimental. Hold the camera still or use the self-timer; live view and each shot are slow.'
+                  : 'Sensor 4x slower: exposures up to ~1/4 s. Hold the camera still or use the self-timer; live view and each shot are slower.',
+              key: const Key('night-hint'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         _chips('ISO', [
           (key: 'iso-0', label: 'Auto', on: s.iso == 0, cmd: 'iso:0'),
           for (final i in isoSteps) (key: 'iso-$i', label: '$i', on: s.iso == i, cmd: 'iso:$i'),

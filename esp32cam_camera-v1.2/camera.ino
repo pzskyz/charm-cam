@@ -132,7 +132,9 @@ void sensorWake() {
   applyCurrentFilmLook();
 #else
   sensor_t* s = esp_camera_sensor_get();
-  if (s) s->set_xclk(s, LEDC_TIMER_0, xclkHz / 1000000);
+  int mhz = camAwakeXclkMhz();   // normal, or the slow night clock (pro.ino)
+  if (s) s->set_xclk(s, LEDC_TIMER_0, mhz);
+  nightNoteXclk(mhz);
 #endif
 #endif
   cameraIdleOff = false;

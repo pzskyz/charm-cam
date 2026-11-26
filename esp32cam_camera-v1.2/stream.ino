@@ -39,6 +39,7 @@ void streamAfterCapture() {
   sensor_t* s = esp_camera_sensor_get();
   if (!s) return;
   s->set_framesize(s, STREAM_FS[streamSizeIdx]);
+  proApplySensor();          // night clock divider (the driver rewrote it)
   s->set_quality(s, STREAM_JPEG_QUALITY);
 }
 
@@ -81,6 +82,7 @@ static esp_err_t streamHandler(httpd_req_t* req) {
   sensor_t* s = esp_camera_sensor_get();
   if (s) {
     s->set_framesize(s, STREAM_FS[size]);
+    proApplySensor();
     s->set_quality(s, STREAM_JPEG_QUALITY);
   }
   streamSizeIdx = size;
