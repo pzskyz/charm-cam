@@ -245,8 +245,42 @@ class _TransferScreenState extends State<TransferScreen> {
                 ),
             ],
           ),
+        if (l != null && r.dir.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: Key('contact-${r.dir}'),
+              icon: _sheetBusy == r.dir
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.grid_on),
+              label: Text(_sheetBusy == r.dir ? 'Making the contact sheet… $_sheetGot/${l.length}' : 'Contact sheet'),
+              onPressed: _sheetBusy != null ? null : () => _contactSheet(r),
+            ),
+          ),
       ],
     );
+  }
+
+  String? _sheetBusy;
+  int _sheetGot = 0;
+
+  Future<void> _contactSheet(RollInfo r) async {
+    setState(() {
+      _sheetBusy = r.dir;
+      _sheetGot = 0;
+    });
+    String msg;
+    try {
+      await c.contactSheet(r, onProgress: (got, _) {
+        if (mounted) setState(() => _sheetGot = got);
+      });
+      msg = 'Contact sheet saved to the gallery (${r.dir}_contact)';
+    } catch (e) {
+      msg = 'Contact sheet failed: $e';
+    }
+    if (!mounted) return;
+    setState(() => _sheetBusy = null);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 }
 

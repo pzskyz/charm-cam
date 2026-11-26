@@ -5,6 +5,7 @@ import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
 import '../store/roll_journal.dart';
+import '../look/contact_sheet.dart';
 import 'download_log.dart';
 import 'geotag.dart';
 import 'photo_saver.dart';
@@ -187,6 +188,21 @@ class TransferController extends ChangeNotifier {
       }
       _set(TransferPhase.done);
     }
+  }
+
+  /// Builds the roll's contact sheet and saves it to the gallery as `<dir>_contact`. Frames come from
+  /// the preview cache (fetched once). Returns the sheet.
+  Future<Uint8List> contactSheet(RollInfo r, {void Function(int got, int total)? onProgress}) async {
+    final refs = await photosOf(r);
+    final frames = <Uint8List>[];
+    for (final p in refs) {
+      frames.add(await preview(p));
+      onProgress?.call(frames.length, refs.length);
+    }
+    final sheet = await buildContactSheet(frames,
+        film: r.film.isEmpty ? (_filmOf(r.dir) ?? 'film') : r.film, roll: r.title, note: journal?.note(r.dir) ?? '');
+    await saver.save(sheet, '${r.dir}_contact');
+    return sheet;
   }
 
   /// 'r01_ilford' -> 'ilford'; loose digital photos have no film.

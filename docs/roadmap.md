@@ -38,7 +38,7 @@ the hardware, then merge. Phase A first (it makes everything after it safer), th
 
 | # | Item | Plan | Needs | Status |
 |---|---|---|---|---|
-| 19 | **Contact sheet** | Transfer list: "Contact sheet" per roll → one image with the frames in a grid (6 × 6 for 36), frame numbers on a film-rebate border, film name, develop date and the roll note; saved to the gallery. | — | planned |
+| 19 | **Contact sheet** | Transfer list: "Contact sheet" per roll → one image with the frames in a grid (6 × 6 for 36), frame numbers on a film-rebate border, film name, develop date and the roll note; saved to the gallery. | — | done (2026-11-26): "Contact sheet" under each roll in the Wi-Fi transfer list |
 | 20 | **Light leaks, dust & scratches** | New develop layers in FilmLook (leak strength / colour / seed, dust amount): procedural, seeded per photo so a roll varies; sliders in the photo editor and the preset editor; a few film presets get a light default. | — | planned |
 | 21 | **Timelapse → video** | Gallery: select an interval run (or any photos) → MP4 (Android MediaCodec / MediaMuxer through MainActivity.kt, 10–30 fps, 720p) or GIF fallback; date stamp optional. | — | planned |
 | 22 | **Burst → GIF ("boomerang")** | Firmware `burst:<n>` (4–6 frames at VGA as fast as the SD allows, one file each, names `burst_<seq>_<i>`); app: Burst chip, then auto-builds a looping GIF / MP4 (forward + back) from the frames. | — | planned |
