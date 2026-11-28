@@ -105,6 +105,10 @@ extern int sdFreeMB, sdTotalMB, lastPhotoKB;
 void startRoll(const String& film);
 bool developCurrentRoll(String& rollDirName, String& developedJson, String& error);
 String captureAndSave();
+bool photoHoldTake();
+bool photoHeld();
+String photoHoldSave();
+void photoHoldDrop();
 
 // wifi.ino
 void wifiStart();

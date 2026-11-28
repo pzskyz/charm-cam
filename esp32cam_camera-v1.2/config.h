@@ -56,7 +56,7 @@
 // OPTIONAL HARDWARE — set to 0 if the part is not fitted
 // ------------------------------------------------------------
 
-// Film / mode button: tact switch between FILM_BTN_PIN and GND.
+// Film / mode button (optional, off: the box has only the shutter): tact switch between FILM_BTN_PIN and GND.
 //   short press : next film (blocked while a roll is in progress)
 //   long press  : toggle analog / digital mode
 // GPIO12 is a strapping pin: it must be LOW (or floating) at power-on, or the
@@ -64,7 +64,7 @@
 // internal pull-up after boot, and releases it before every software restart.
 // Do NOT hold the button while powering on, and do not add an external pull-up.
 #ifndef FEATURE_BTN_FILM
-#define FEATURE_BTN_FILM   1
+#define FEATURE_BTN_FILM   0      // the box has one button (the shutter does everything)
 #endif
 #if FEATURE_SIM
 #define FILM_BTN_PIN       SIM_FILM_PIN
@@ -72,7 +72,7 @@
 #define FILM_BTN_PIN       GPIO_NUM_12
 #endif
 
-// Wi-Fi button: tact switch between WIFI_BTN_PIN and GND.
+// Wi-Fi button (optional, off: the box has only the shutter): tact switch between WIFI_BTN_PIN and GND.
 //   short press            : turn the Wi-Fi hotspot on / off
 //   hold 2 s, then release : toggle the flash on / off
 //   hold BLE_PAIR_HOLD_MS  : open the BLE pairing window (if FEATURE_BLE)
@@ -80,7 +80,7 @@
 // never reads serial input, so the pin is free; the serial monitor just
 // cannot send anything. Do not hold the button while flashing over USB-serial.
 #ifndef FEATURE_BTN_WIFI
-#define FEATURE_BTN_WIFI   1
+#define FEATURE_BTN_WIFI   0      // the box has one button (the shutter does everything)
 #endif
 #if FEATURE_SIM
 #define WIFI_BTN_PIN       SIM_WIFI_PIN
@@ -91,7 +91,7 @@
 // ------------------------------------------------------------
 // WI-FI ON DEMAND
 // The hotspot is OFF at power-on (radio off = most of the battery saving)
-// and is started with the Wi-Fi button. It switches itself off again after
+// and is started from the app (or the optional Wi-Fi button). It switches itself off again after
 // a period without HTTP activity.
 // ------------------------------------------------------------
 #ifndef WIFI_START_AT_BOOT
@@ -118,13 +118,13 @@
 // its Wi-Fi hotspot with a one-time password. See docs/ble-protocol.md.
 //
 // New phones can only bond while the pairing window is open: hold the
-// Wi-Fi button for BLE_PAIR_HOLD_MS (release at 2 s = flash toggle instead).
+// shutter for BLE_PAIR_HOLD_MS (or the optional Wi-Fi button, if fitted).
 // ------------------------------------------------------------
 #ifndef FEATURE_BLE
 #define FEATURE_BLE 1
 #endif
 #define BLE_DEVICE_NAME     "Charm-Cam"
-#define BLE_PAIR_HOLD_MS    6000UL     // Wi-Fi button hold that opens the pairing window
+#define BLE_PAIR_HOLD_MS    6000UL     // shutter (or Wi-Fi button) hold that opens the pairing window
 #ifndef BLE_PAIR_WINDOW_MS
 #define BLE_PAIR_WINDOW_MS  60000UL    // how long new bonds are accepted
 #endif
@@ -133,7 +133,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.8.0"
+#define FW_VERSION "1.9.0"
 
 #define BLE_ADV_INTERVAL_MS 1000       // advertising interval (longer = less power, slower to find)
 // Standby (power.ino): the link stays up but slow. Connection interval in 1.25 ms units,
@@ -192,7 +192,10 @@
 // Roll / button constants
 #define ROLL_SIZE       36
 #define DEBOUNCE_MS     50      // ignore bounces shorter than this (ms)
-#define LONG_PRESS_MS   2000    // hold >= this for the long-press action
+#define LONG_PRESS_MS   2000    // hold >= this for the long-press action (optional buttons)
+#define HOLD_FLASH_MS   2000    // shutter held this long, then released: flash on / off
+#define HOLD_FILM_MS    4000    // shutter held this long, then released: next film / look
+#define SHUTTER_CONFIRM_MS 10   // the shutter pin must still be low after this to count as a press
 
 // JPEG save rotation (EXIF orientation tag injected at save time — no decode overhead)
 //   1 = no rotation (default)

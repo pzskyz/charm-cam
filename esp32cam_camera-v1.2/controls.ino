@@ -115,30 +115,67 @@ ActionResult actionSetFlat(bool on) {
 // PHYSICAL CONTROLS
 // ============================================================
 
-// ---- Shutter (GPIO13) ----------------------------------------
-//   short : capture
-//   long  : analog  -> develop roll and reload same film
-//                      (or load a random film if none is loaded)
-//           digital -> capture (a long press still takes a photo)
+// ---- Shutter (GPIO13): the camera's one button ----------------
+//   tap                 : photo. The frame is taken the moment the button goes down and saved
+//                         when it comes up, so a tap has no shutter lag.
+//   hold 2 s, release   : flash on / off        (1 red tick at 2 s)
+//   hold 4 s, release   : next film / look      (2 red ticks at 4 s)
+//   hold 6 s (BLE)      : open the pairing window (5 fast red blinks)
+//   A hold drops the frame taken at the press: no photo, no film frame used.
+//   A press during the self-timer count only cancels it.
+//   Developing a roll and switching analog / digital are done from the app.
 
-static void shutterShort() {
-  if (timerActive()) { timerCancel(); return; }   // a press during the self-timer count cancels it
-  LOG.println("Shutter pressed!");
-  actionCapture();
-}
+static unsigned long shutDownAt  = 0;      // 0 = button up
+static uint8_t       shutLevel   = 0;      // 0 tap, 1 flash, 2 film, 3 pairing (already done)
+static bool          shutIgnore  = false;  // this press cancelled the self-timer
 
-static void shutterLong() {
-  if (digitalMode) { shutterShort(); return; }
-
-  LOG.println("Long press detected!");
-  if (rollFilm == "") {
-    // No roll loaded — load a random one
-    String pick = FILM_DEFAULTS[esp_random() % FILM_COUNT].id;
-    startRoll(pick);
-    LOG.printf("Long press: no roll loaded, started random %s roll\n", pick.c_str());
-  } else if (actionDevelop() != ACT_OK) {
-    blinkStatusWarning(3, 100, 100);           // nothing to develop / failed
+static void pollShutter(unsigned long now) {
+  bool down = digitalRead(SHUTTER_BTN_PIN) == LOW;
+  if (down) {
+    if (shutDownAt == 0) {
+      delay(SHUTTER_CONFIRM_MS);                         // a real press, not a spike
+      if (digitalRead(SHUTTER_BTN_PIN) != LOW) return;
+      shutDownAt = now ? now : 1;
+      shutLevel = 0;
+      shutIgnore = timerActive();
+      if (shutIgnore) { timerCancel(); return; }
+      powerNoteActivity();                               // out of standby: CPU clock, card
+      LOG.println("Shutter down");
+      photoHoldTake();                                   // false: the release falls back to actionCapture
+      return;
+    }
+    if (shutIgnore) return;
+    unsigned long held = now - shutDownAt;
+    uint8_t lvl = held >= HOLD_FILM_MS ? 2 : held >= HOLD_FLASH_MS ? 1 : 0;
+#if FEATURE_BLE
+    if (held >= BLE_PAIR_HOLD_MS) lvl = 3;
+#endif
+    if (lvl > shutLevel) {
+      shutLevel = lvl;
+      if (lvl == 1) { photoHoldDrop(); blinkStatusWarning(1, 40, 0); }
+      else if (lvl == 2) blinkStatusWarning(2, 40, 120);
+#if FEATURE_BLE
+      else if (lvl == 3) blePairOpen();
+#endif
+    }
+    return;
   }
+
+  if (shutDownAt == 0) return;
+  shutDownAt = 0;
+  if (shutIgnore) return;
+  powerNoteActivity();
+  switch (shutLevel) {
+    case 0:
+      LOG.println("Shutter pressed!");
+      if (photoHeld()) photoHoldSave();
+      else actionCapture();
+      break;
+    case 1: actionSetFlash(!flashEnabled); break;
+    case 2: actionNextFilm(); break;
+    default: break;
+  }
+  photoHoldDrop();
 }
 
 // ---- Film / mode button (GPIO12) -----------------------------
@@ -202,9 +239,8 @@ void initControls() {
 void pollControls() {
   unsigned long now = millis();
 
-  ButtonEvent e = pollButton(shutterBtn, now);
-  if (e == BTN_SHORT)     shutterShort();
-  else if (e == BTN_LONG) shutterLong();
+  pollShutter(now);
+  ButtonEvent e;
 
 #if FEATURE_BTN_FILM
   e = pollButton(filmBtn, now);

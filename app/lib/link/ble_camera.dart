@@ -194,7 +194,7 @@ class BleCameraLink extends CameraLink {
         await Future<void>.delayed(const Duration(seconds: 2));
       }
     }
-    throw 'Could not read the camera (not paired? hold the Wi-Fi button 6 s first): $last';
+    throw 'Could not read the camera (not paired? hold the shutter 6 s first): $last';
   }
 
   Future<void> _loadAll() async {

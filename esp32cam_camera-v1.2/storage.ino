@@ -269,25 +269,28 @@ static void writeJpegWithExif(File& file, const uint8_t* buf, size_t len, uint8_
 // CAPTURE & SAVE
 // ============================================================
 
-String captureAndSave() {
-  if (!digitalMode && (rollFilm == "" || rollDeveloped || rollFrames >= ROLL_SIZE)) return "";
-  // Refuse instead of writing a broken file: no card, or less than SD_MIN_FREE_MB left.
-  if (!sdCardOK) { LOG.println("No SD card: photo not taken"); blinkStatusWarning(3, 100, 100); return ""; }
-  if (sdFreeMB >= 0 && sdFreeMB < SD_MIN_FREE_MB) { LOG.println("SD card full: photo not taken"); blinkStatusWarning(3, 100, 100); return ""; }
+// Analog needs a loaded, unfinished roll.
+static bool canExpose() {
+  return digitalMode || (rollFilm != "" && !rollDeveloped && rollFrames < ROLL_SIZE);
+}
 
-#if FEATURE_SIM
-  const uint8_t* frameBuf = SIM_JPEG;
-  size_t frameLen = sizeof(SIM_JPEG);
-  delay(100);
-#else
-  if (cameraIdleOff) sensorWake();
-  if (!cameraOK && !recoverCamera()) {
-    LOG.println("Camera is not running");
-    return "";
+// Refuse instead of writing a broken file: no card, or less than SD_MIN_FREE_MB left.
+static bool storageReady(bool warn) {
+  if (!sdCardOK) {
+    if (warn) { LOG.println("No SD card: photo not taken"); blinkStatusWarning(3, 100, 100); }
+    return false;
   }
-  // The live view (stream.ino) shares the sensor: hold it for this photo.
-  camLock();
-  streamBeforeCapture();
+  if (sdFreeMB >= 0 && sdFreeMB < SD_MIN_FREE_MB) {
+    if (warn) { LOG.println("SD card full: photo not taken"); blinkStatusWarning(3, 100, 100); }
+    return false;
+  }
+  return true;
+}
+
+#if !FEATURE_SIM
+// One frame from the sensor (warm-up frames, flash). Caller holds camLock + streamBeforeCapture
+// and returns the frame buffer.
+static camera_fb_t* exposeFrame() {
   // With CAMERA_GRAB_LATEST the newest frame is returned; drop one more so a
   // film look that was just applied has reached the image.
   int drop = 1 + camWarmFrames;   // more after a sensor start: auto exposure / white balance need a few frames
@@ -303,18 +306,23 @@ String captureAndSave() {
   delay(100);
   camera_fb_t* fb = esp_camera_fb_get();
   if (flashEnabled) digitalWrite(LED_FLASH_PIN, LOW);
+  if (fb) proReadExposure();   // what the sensor used for this frame (EXIF, status)
+  else LOG.println("Frame capture failed");
+  return fb;
+}
 
-  if (!fb) {
-    streamAfterCapture();
-    camUnlock();
-    LOG.println("Frame capture failed");
-    return "";
+static bool cameraReady() {
+  if (cameraIdleOff) sensorWake();
+  if (!cameraOK && !recoverCamera()) {
+    LOG.println("Camera is not running");
+    return false;
   }
-  proReadExposure();   // what the sensor used for this frame (EXIF, status)
-  const uint8_t* frameBuf = fb->buf;
-  size_t frameLen = fb->len;
+  return true;
+}
 #endif
 
+// Name the next photo, count it and write it to the card.
+static String saveFrame(const uint8_t* frameBuf, size_t frameLen) {
   powerNoteActivity();
   photoCount++;
   String path;
@@ -344,16 +352,90 @@ String captureAndSave() {
       LOG.println("Failed to open file for writing");
     }
   }
+  return path;
+}
 
-#if !FEATURE_SIM
-  esp_camera_fb_return(fb);
+static void rollFullSignal() {
+  if (!digitalMode && rollFrames >= ROLL_SIZE) blinkFlashFast(3, 80, 80);
+}
+
+String captureAndSave() {
+  if (!canExpose()) return "";
+  if (!storageReady(true)) return "";
+
+#if FEATURE_SIM
+  delay(100);
+  String path = saveFrame(SIM_JPEG, sizeof(SIM_JPEG));
+#else
+  if (!cameraReady()) return "";
+  // The live view (stream.ino) shares the sensor: hold it for this photo.
+  camLock();
+  streamBeforeCapture();
+  camera_fb_t* fb = exposeFrame();
+  String path;
+  if (fb) {
+    path = saveFrame(fb->buf, fb->len);
+    esp_camera_fb_return(fb);
+  }
+  streamAfterCapture();
+  camUnlock();
+  if (!fb) return "";
+#endif
+
+  rollFullSignal();
+  return path;
+}
+
+// ---- Photo held from the shutter press ------------------------
+// The single shutter button takes the frame the moment it goes down (no shutter lag) and keeps a
+// copy in PSRAM; on release it is saved (a tap) or dropped (a hold: flash / film / pairing), so a
+// hold never leaves a photo or uses a film frame. The camera lock is not held meanwhile.
+static uint8_t* heldJpeg = nullptr;
+static size_t   heldLen  = 0;
+
+void photoHoldDrop() {
+  if (heldJpeg) free(heldJpeg);
+  heldJpeg = nullptr;
+  heldLen = 0;
+}
+
+// False when the photo cannot be taken now (the release then goes through actionCapture, which
+// gives the usual warnings) or there is no room for the copy.
+bool photoHoldTake() {
+  photoHoldDrop();
+  if (!canExpose() || !storageReady(false)) return false;
+#if FEATURE_SIM
+  heldJpeg = (uint8_t*)malloc(sizeof(SIM_JPEG));
+  if (!heldJpeg) return false;
+  memcpy(heldJpeg, SIM_JPEG, sizeof(SIM_JPEG));
+  heldLen = sizeof(SIM_JPEG);
+#else
+  if (!psramFound() || !cameraReady()) return false;
+  camLock();
+  streamBeforeCapture();
+  camera_fb_t* fb = exposeFrame();
+  if (fb) {
+    heldJpeg = (uint8_t*)ps_malloc(fb->len);
+    if (heldJpeg) {
+      memcpy(heldJpeg, fb->buf, fb->len);
+      heldLen = fb->len;
+    }
+    esp_camera_fb_return(fb);
+  }
   streamAfterCapture();
   camUnlock();
 #endif
+  return heldJpeg != nullptr;
+}
 
-  if (!digitalMode && rollFrames >= ROLL_SIZE) {
-    blinkFlashFast(3, 80, 80);
-  }
+bool photoHeld() { return heldJpeg != nullptr; }
 
+// Save the held frame as the next photo ("" if there is none or it cannot be stored any more).
+String photoHoldSave() {
+  if (!heldJpeg) return "";
+  String path;
+  if (canExpose() && storageReady(true)) path = saveFrame(heldJpeg, heldLen);
+  photoHoldDrop();
+  if (path.length()) rollFullSignal();
   return path;
 }

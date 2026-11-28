@@ -20,7 +20,7 @@ Streaming draws about 1 W: use USB power for long calls.
 Camera tab → **Live view & webcam**: the phone starts the hotspot, joins it and shows the picture
 (QVGA / VGA / SVGA, fps, Shutter). **Webcam** hands the stream to a computer: the phone leaves the
 hotspot (it stays on) and shows the network name, its one-time password and the URLs.
-Without the app: short-press the Wi-Fi button, join `Charm-Cam` with the configured password.
+Without the app (only with the optional Wi-Fi button fitted): short-press it, join `Charm-Cam` with the configured password.
 
 ## On a computer
 

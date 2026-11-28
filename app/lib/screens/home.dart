@@ -186,7 +186,7 @@ class _Disconnected extends StatelessWidget {
             const Text('Not connected', style: TextStyle(fontSize: 20)),
             const SizedBox(height: 8),
             const Text(
-              'First time: hold the camera\'s Wi-Fi button for 6 s to open the pairing window, then connect.',
+              'First time: hold the camera\'s shutter button for 6 s (5 fast red blinks) to open the pairing window, then connect.',
               textAlign: TextAlign.center,
             ),
             if (link.lastError != null) ...[

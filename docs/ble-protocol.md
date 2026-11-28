@@ -29,8 +29,9 @@ All characteristics require an **encrypted link**; a connection is only trusted
 **and bonded**. Pairing is "just works" (the camera has no display or keypad), so
 the protection against strangers is the **pairing window**:
 
-1. Hold the Wi-Fi button for **6 s**. At 2 s the red LED ticks once (release there
-   to toggle the flash instead); at 6 s it blinks 5 times fast = window open
+1. Hold the shutter button for **6 s**. The red LED ticks once at 2 s (release there
+   = flash on / off) and twice at 4 s (release there = next film); at 6 s it blinks
+   5 times fast = window open. No photo is saved for a hold
    (`BLE_PAIR_WINDOW_MS`, 60 s). Status `"pair":true` while open.
 2. The phone connects and bonds (Android: first read of any characteristic
    triggers the pairing dialog; iOS likewise). On success the flash LED blinks

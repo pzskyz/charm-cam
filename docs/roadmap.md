@@ -44,6 +44,8 @@ the hardware, then merge. Phase A first (it makes everything after it safer), th
 | 22 | **Burst → GIF ("boomerang")** | Firmware `burst:<n>` (4–6 frames at VGA as fast as the SD allows, one file each, names `burst_<seq>_<i>`); app: Burst chip, then auto-builds a looping GIF / MP4 (forward + back) from the frames. | — | done (2026-11-26), firmware 1.8.0: frames are ordinary digital_N at VGA (status buf/bun); the app saves burst_<first>.gif |
 | 23 | **Shutter feedback on the phone** | When the status shows a new photo: haptic tick + optional shutter sound, and a small toast with the thumbnail once synced (tap → open). Switch in the Camera tab. | — | done (2026-11-26): Vibrate / Click chips, preview snackbar with Open |
 
+| 24 | **One button** | The case has only the shutter: tap = photo (frame taken on press, saved on release, no lag); hold 2 s = flash, 4 s = next film, 6 s = pairing; a hold saves nothing. Develop, mode and Wi-Fi from the app. Film / Wi-Fi buttons off by default. Keep 5V/GND/U0T/U0R/IO0 reachable for USB recovery. | — | firmware 1.9.0 (2026-11-28), flashed over USB; to test before the header pins come off |
+
 Order: 15 → 16 → 17 → 18 → 23 → 19 → 20 → 22 → 21 (small and safe first, the video export last).
 
 Rules that apply to all of them:

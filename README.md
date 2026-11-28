@@ -162,11 +162,15 @@ All case files live in [3D Files/](3D%20Files/) — ready-to-print meshes plus t
 
 ### Pin usage
 
-- **GPIO13**: shutter button
-- **GPIO12**: film / mode button (optional, `FEATURE_BTN_FILM` in `config.h`)
-- **GPIO3** (UART RX): Wi-Fi / flash button (optional, `FEATURE_BTN_WIFI` in `config.h`)
+- **GPIO13**: the shutter button, the only button the camera needs (see "The shutter button" below)
+- **GPIO12**: film / mode button (optional, off by default: `FEATURE_BTN_FILM` in `config.h`)
+- **GPIO3** (UART RX): Wi-Fi / flash button (optional, off by default: `FEATURE_BTN_WIFI` in `config.h`)
 - **GPIO4**: flash LED
 - **GPIO33**: red status LED (active LOW)
+
+Keep **5V, GND, U0T (GPIO1), U0R (GPIO3) and IO0** reachable inside the case (a small header or pads):
+updates normally go over the air from the app, but a firmware that does not start can only be
+recovered over USB-serial.
 
 ## How it works
 
@@ -175,7 +179,7 @@ All case files live in [3D Files/](3D%20Files/) — ready-to-print meshes plus t
 - Load a film roll from the web UI
 - Capture up to 36 photos
 - When the roll is full, the flash LED blinks quickly 3 times
-- Develop the roll from the UI or by a long press of the shutter button
+- Develop the roll from the app (or the web UI)
 - Developed rolls are stored in archive folders on the SD card
 
 ### Digital mode
@@ -184,22 +188,29 @@ All case files live in [3D Files/](3D%20Files/) — ready-to-print meshes plus t
 - No 36-frame limit
 - Captured images are saved directly to the gallery
 
-### Physical shutter behavior
+### The shutter button
 
-- **Short press**: capture immediately
-- **Long press (2 seconds)** in analog mode: develop the current roll and automatically load a new roll of the same film
-- If no film is loaded in analog mode, the status LED blinks 3 times as a warning
+One button does everything; the rarely used functions are holds, so a tap is always a photo.
 
-### Film / mode button (optional, GPIO12)
+- **Tap**: photo. The frame is taken the moment the button goes down (no shutter lag) and saved when it comes up.
+- **Hold 2 s, release** (red LED ticks once at 2 s): flash on / off.
+- **Hold 4 s, release** (two red ticks at 4 s): next film (analog: only while the roll has no frames; digital: next look).
+- **Hold 6 s** (5 fast red blinks): open the BLE pairing window for a new phone.
+- A hold saves no photo and uses no film frame (the frame taken at the press is dropped).
+- A press during the self-timer count only cancels it.
+- If no film is loaded in analog mode, a tap blinks the status LED 3 times as a warning.
+- Developing a roll, switching analog / digital and the Wi-Fi hotspot are in the app.
 
-A second tact switch between **GPIO12 and GND** (no external resistor). Set `FEATURE_BTN_FILM` to `0` in `config.h` if it is not fitted.
+### Film / mode button (optional, GPIO12, off by default)
+
+A second tact switch between **GPIO12 and GND** (no external resistor). Set `FEATURE_BTN_FILM` to `1` in `config.h` if it is fitted.
 
 - **Short press**: load the next film (new roll). The red LED blinks N times (N = film number in the list), then the flash LED lights for 1 s. Ignored (3 red blinks) in digital mode or while a roll is in progress — develop it first with a long press on the shutter.
 - **Long press (2 seconds)**: toggle analog / digital mode. Flash LED: 1 long blink = analog, 2 short blinks = digital.
 
 ### Wi-Fi button (optional, GPIO3) and Wi-Fi on demand
 
-The Wi-Fi hotspot is **off at power-on** — the radio is the biggest battery drain, and the camera shoots fine without it. A third tact switch between **GPIO3 and GND** controls it:
+The Wi-Fi hotspot is **off at power-on** — the radio is the biggest battery drain, and the camera shoots fine without it. The app starts it over BLE. An optional third tact switch between **GPIO3 and GND** (`FEATURE_BTN_WIFI` `1`) controls it too:
 
 - **Short press**: hotspot on / off. Status LED: 2 short blinks = on, 1 long blink = off. While the hotspot is on, the red LED gives a short heartbeat every 3 s.
 - **Hold 2 seconds, then release**: flash on / off. Flash LED blinks = enabled, red LED blinks = disabled. The red LED ticks once when the 2 s point is reached.
@@ -209,7 +220,7 @@ The hotspot turns itself off after **2 minutes with nobody connected**, or **5 m
 
 Once connected, a captive-portal prompt should offer to open the UI; otherwise browse to `http://192.168.4.1` or `http://charmcam.local` (`FEATURE_CAPTIVE_PORTAL`, `FEATURE_MDNS`).
 
-No Wi-Fi button fitted? Set `FEATURE_BTN_WIFI` to `0` and `WIFI_START_AT_BOOT` to `1` to get the old always-on-at-boot behaviour (it still switches off after the idle timeout; changing settings or OTA restarts bring it back automatically).
+Without the app and without a Wi-Fi button, set `WIFI_START_AT_BOOT` to `1` to get the old always-on-at-boot behaviour (it still switches off after the idle timeout; changing settings or OTA restarts bring it back automatically).
 
 > GPIO3 is also the UART RX pin. The firmware only *writes* logs (see "Logging" below) and never reads serial input, so the pin is free. Do not hold the button while flashing over USB-serial.
 
