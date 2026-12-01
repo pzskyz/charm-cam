@@ -3,7 +3,10 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img show decodeJpgExif, ExifData;
+import '../look/date_stamp.dart' show captureDate;
 import '../look/develop.dart';
+import '../look/frames.dart';
 import '../look/geometry.dart';
 import 'crop_screen.dart';
 import '../look/look_match.dart';
@@ -78,6 +81,12 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   double _gZoom0 = 1, _gScale0 = 1;
   Offset _gPan0 = Offset.zero, _gFocal0 = Offset.zero;
   bool compare = false, dragging = false, exporting = false, loadFailed = false;
+  // Retro border: previewed below the controls, printed into the export.
+  FrameKind frameKind = FrameKind.none;
+  ui.Image? _framed;
+  Timer? _frameTimer;
+  int _frameGen = 0, _seed = 1;
+  DateTime? _shotDate;
   late final LiveRender _live = LiveRender((img) {
     if (!mounted) {
       img.dispose();
@@ -102,6 +111,8 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     try {
       final bytes = widget.bytes ?? await File(widget.path).readAsBytes();
       _source = bytes;
+      _seed = photoSeed(bytes);
+      _shotDate = captureDate(img.decodeJpgExif(bytes) ?? img.ExifData());
       final p = await loadPreview(bytes, maxSide: 960);
       if (p == null) throw 'Not a readable image';
       _base = p;
@@ -216,6 +227,49 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   void _render() {
     _live.request(look, strength);
     _scheduleSharp();
+    if (frameKind != FrameKind.none) _updateFrame();
+  }
+
+  FrameSpec? get _frameSpec => frameKind == FrameKind.none
+      ? null
+      : FrameSpec(frameKind,
+          film: presetId.isEmpty ? 'Charm' : _name(presetId),
+          number: frameNumberOf(widget.path.split('/').last),
+          date: _shotDate,
+          seed: _seed);
+
+  void _setFrame(FrameKind k) {
+    setState(() => frameKind = k);
+    _updateFrame();
+  }
+
+  /// The framed preview (the 960 px render with the look), a moment after the last change.
+  void _updateFrame() {
+    _frameTimer?.cancel();
+    final gen = ++_frameGen;
+    final spec = _frameSpec;
+    if (spec == null) {
+      final old = _framed;
+      if (old != null) {
+        setState(() => _framed = null);
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+      return;
+    }
+    _frameTimer = Timer(const Duration(milliseconds: 250), () async {
+      final p = _preview;
+      if (p == null || !mounted) return;
+      final px = hasLook ? await renderLook(p, look, strength: strength) : p.rgba;
+      final f = await framePreview(PreviewImage(px, p.width, p.height), spec);
+      final im = await imageFromRgba(f.rgba, f.width, f.height);
+      if (!mounted || gen != _frameGen) {
+        im.dispose();
+        return;
+      }
+      final old = _framed;
+      setState(() => _framed = im);
+      if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    });
   }
 
   /// While zoomed in, a 2400 px render replaces the 960 px preview once the
@@ -357,6 +411,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
         look,
         strength: strength,
         geometry: geo,
+        frame: _frameSpec,
       );
       if (out == null) throw 'Could not process the photo';
       await widget.saver.save(
@@ -410,6 +465,8 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
 
   @override
   void dispose() {
+    _frameTimer?.cancel();
+    _framed?.dispose();
     _sharpTimer?.cancel();
     _sharpImg?.dispose();
     _live.dispose();
@@ -809,6 +866,40 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                                     store.setStrength(presetId, v);
                                   }
                                 },
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                            child: Text('Frame', style: Theme.of(context).textTheme.titleSmall),
+                          ),
+                          SizedBox(
+                            height: 44,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              children: [
+                                for (final k in FrameKind.values)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                                    child: ChoiceChip(
+                                      key: Key('pe-frame-${k.name}'),
+                                      label: Text(frameNames[k]!, style: const TextStyle(fontSize: 12)),
+                                      visualDensity: VisualDensity.compact,
+                                      selected: frameKind == k,
+                                      onSelected: (_) => _setFrame(k),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (frameKind != FrameKind.none)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                              child: SizedBox(
+                                height: 280,
+                                child: _framed == null
+                                    ? const Center(child: CircularProgressIndicator())
+                                    : RawImage(key: const Key('pe-frame-preview'), image: _framed, fit: BoxFit.contain),
                               ),
                             ),
                           DevelopEditor(

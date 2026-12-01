@@ -4,6 +4,7 @@ import '../link/camera_link.dart';
 import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
+import '../look/frames.dart';
 import '../store/roll_journal.dart';
 import '../look/contact_sheet.dart';
 import 'download_log.dart';
@@ -27,7 +28,11 @@ class TransferController extends ChangeNotifier {
     this.stamp,
     this.geotag,
     this.journal,
+    this.frame,
   });
+
+  /// A retro border baked into the saved photos (null: no such option).
+  final FramePref? frame;
 
   /// Roll notes (into the EXIF description) and the lab wait (null: no such options).
   final RollJournal? journal;
@@ -167,16 +172,18 @@ class TransferController extends ChangeNotifier {
           final film = _filmOf(p.dir);
           final look = develop && lookOf != null && film != null ? lookOf!(film) : null;
           final dated = stamp?.on ?? false;
-          if (look != null || dated) {
+          final note = journal?.note(p.dir) ?? '';
+          final border = frame?.specFor(film ?? (p.dir.isEmpty && link.status.film.isNotEmpty ? link.status.film : null),
+              number: frameNumberOf(p.name), caption: note.isEmpty ? null : note);
+          if (look != null || dated || border != null) {
             // An undecodable photo (or one with nothing to do) is saved as it came, never lost.
-            final d = await developJpeg(bytes, look, dateStamp: dated);
+            final d = await developJpeg(bytes, look, dateStamp: dated, frame: border);
             if (d != null) {
               out = d;
               if (look != null) developed++;
             }
           }
           if (geotag != null) out = await geotag!.apply(out);
-          final note = journal?.note(p.dir) ?? '';
           if (note.isNotEmpty) out = withDescription(out, note) ?? out;
           await saver.save(out, p.dir.isEmpty ? base : '${p.dir}_$base');
           await downloaded?.add(p, p.size ?? bytes.length);

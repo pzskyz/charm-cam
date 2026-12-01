@@ -7,6 +7,7 @@ import 'link/mock_camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'develop/photo_picker.dart';
 import 'look/date_stamp.dart';
+import 'look/frames.dart';
 import 'look/look_store.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
   final catalog = CatalogRepo(HttpCatalogSource(), prefs);
   final downloads = DownloadLog(prefs);
   final stamp = DateStampPref(prefs);
+  final frame = FramePref(prefs);
   final journal = RollJournal(prefs);
   final geotag = GeotagPref(AndroidLocation(), prefs);
   final history = ExportHistory(Directory('${docs.path}/exports'), prefs);
@@ -47,7 +49,7 @@ Future<void> main() async {
   final memory = MemoryAlbum(); // mock mode: what is "saved" shows up in the Gallery tab
   final PhotoAlbum album = _useMock ? memory : AndroidPhotoAlbum();
   final sync = SyncController(
-      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp, geotag: _useMock ? null : geotag)
+      link: link, saver: _useMock ? memory : GallerySaver(), log: downloads, lookOf: looks.lookOf, prefs: prefs, stamp: stamp, geotag: _useMock ? null : geotag, frame: frame)
     ..start();
   journal.attach(link);
   final feedback = ShotFeedback(prefs)..attach(link);
@@ -66,7 +68,7 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp, journal: journal),
+            link: l, joiner: NoopWifiJoiner(), saver: _NoopSaver(), sourceFactory: MockPhotoSource.new, lookOf: looks.lookOf, stamp: stamp, journal: journal, frame: frame),
         journal: journal,
         feedback: feedback,
         burst: burst,
@@ -81,7 +83,7 @@ Future<void> main() async {
         sync: sync,
         album: album,
         transferFactory: (l) => TransferController(
-            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp, geotag: geotag, journal: journal),
+            link: l, joiner: AndroidWifiJoiner(), saver: GallerySaver(), sourceFactory: HttpPhotoSource.new, lookOf: looks.lookOf, downloaded: downloads, stamp: stamp, geotag: geotag, journal: journal, frame: frame),
         journal: journal,
         feedback: feedback,
         burst: burst,

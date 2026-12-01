@@ -12,6 +12,7 @@ import '../transfer/photo_source.dart';
 import '../transfer/sync_controller.dart';
 import '../transfer/video_maker.dart';
 import 'timelapse.dart';
+import '../ui/frame_tile.dart';
 
 /// The photos of the phone's "Charm-Cam" album plus the ones still on the camera,
 /// each with where it stands in the sync.
@@ -237,6 +238,7 @@ class _Header extends StatelessWidget {
               onChanged: (v) => s.stamp!.on = v,
             ),
           ),
+        if (s?.frame != null) FramePrefTile(pref: s!.frame!, tileKey: const Key('gallery-frame')),
         if (older.isNotEmpty && connected)
           Align(
             alignment: Alignment.centerLeft,

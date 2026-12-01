@@ -4,6 +4,7 @@ import '../films_data.dart';
 import '../protocol.dart';
 import '../transfer/transfer_controller.dart';
 import '../look/film_strip.dart';
+import '../ui/frame_tile.dart';
 import '../transfer/photo_album.dart';
 import '../transfer/sync_controller.dart';
 import 'gallery.dart';
@@ -673,6 +674,7 @@ class _SyncTile extends StatelessWidget {
               value: sync.stamp!.on,
               onChanged: (v) => sync.stamp!.on = v,
             ),
+          if (sync.frame != null) FramePrefTile(pref: sync.frame!, tileKey: const Key('camera-frame')),
           if (sync.geotag != null)
             SwitchListTile(
               key: const Key('geotag'),

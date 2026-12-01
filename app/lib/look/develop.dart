@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 import 'date_stamp.dart';
 import 'film_engine.dart';
 import 'film_look.dart';
+import 'frames.dart';
 import 'geometry.dart';
 
 /// Applies [look] to a camera JPEG (honours the EXIF rotation and bakes it in)
@@ -18,7 +19,8 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
     double strength = 1.0,
     Geometry geometry = Geometry.identity,
     bool dateStamp = false,
-    int? accidentSeed}) {
+    int? accidentSeed,
+    FrameSpec? frame}) {
   final img.Image? decoded;
   try {
     decoded = img.decodeImage(jpeg);
@@ -27,7 +29,8 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
   }
   if (decoded == null) return null;
   final when = dateStamp ? captureDate(decoded.exif) : null;
-  if (look == null && when == null) return null;
+  if (frame?.kind == FrameKind.none) frame = null;
+  if (look == null && when == null && frame == null) return null;
   var upright = geometry.apply(img.bakeOrientation(decoded));
   if (upright.width > maxSide || upright.height > maxSide) {
     upright = upright.width >= upright.height
@@ -37,9 +40,13 @@ Uint8List? developJpegSync(Uint8List jpeg, FilmLook? look,
   upright = upright.convert(numChannels: 4);
   final px = Uint8List.fromList(upright.toUint8List());
   if (look != null) applyFilmLook(px, upright.width, upright.height, look, seed: seed, strength: strength, accidentSeed: accidentSeed);
-  if (when != null) drawDateStamp(px, upright.width, upright.height, when);
-  final out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4)
-    ..exif = captureDateExif(decoded.exif);
+  var out = img.Image.fromBytes(width: upright.width, height: upright.height, bytes: px.buffer, numChannels: 4);
+  // A frame: crop / burn first, then the date (on the picture), then the border around it.
+  final f = frame?.copyWith(date: captureDate(decoded.exif), seed: accidentSeed ?? frame.seed);
+  if (f != null) out = framePre(out, f);
+  if (when != null) drawDateStamp(out.buffer.asUint8List(0, out.width * out.height * 4), out.width, out.height, when);
+  if (f != null) out = framePost(out, f);
+  out.exif = captureDateExif(decoded.exif);
   return Uint8List.fromList(img.encodeJpg(out, quality: quality));
 }
 
@@ -61,15 +68,17 @@ img.ExifData captureDateExif(img.ExifData src) {
 }
 
 class _Job {
-  _Job(this.jpeg, this.look, this.seed, this.dateStamp);
+  _Job(this.jpeg, this.look, this.seed, this.dateStamp, this.frame);
   final Uint8List jpeg;
   final FilmLook? look;
   final int seed;
   final bool dateStamp;
+  final FrameSpec? frame;
 }
 
 // Batch develop (sync, Wi-Fi transfer): each photo gets its own light leak / dust placement.
-Uint8List? _run(_Job j) => developJpegSync(j.jpeg, j.look, seed: j.seed, dateStamp: j.dateStamp, accidentSeed: photoSeed(j.jpeg));
+Uint8List? _run(_Job j) =>
+    developJpegSync(j.jpeg, j.look, seed: j.seed, dateStamp: j.dateStamp, accidentSeed: photoSeed(j.jpeg), frame: j.frame);
 
 /// A cheap fingerprint of a JPEG, stable for the same file.
 int photoSeed(Uint8List b) {
@@ -81,8 +90,9 @@ int photoSeed(Uint8List b) {
 }
 
 /// Same as [developJpegSync] but off the UI thread.
-Future<Uint8List?> developJpeg(Uint8List jpeg, FilmLook? look, {int seed = 7, bool dateStamp = false}) =>
-    compute(_run, _Job(jpeg, look, seed, dateStamp));
+/// [frame]: a retro border (null: none); baked in, the photo is saved with it.
+Future<Uint8List?> developJpeg(Uint8List jpeg, FilmLook? look, {int seed = 7, bool dateStamp = false, FrameSpec? frame}) =>
+    compute(_run, _Job(jpeg, look, seed, dateStamp, frame));
 
 /// A photo decoded, upright and scaled down, ready for on-screen previews.
 class PreviewImage {
@@ -128,10 +138,11 @@ Map<String, Uint8List> _thumbsSync(({Uint8List rgba, int w, int h, Map<String, F
 Future<Map<String, Uint8List>> renderThumbs(PreviewImage small, Map<String, FilmLook> looks) =>
     compute(_thumbsSync, (rgba: small.rgba, w: small.width, h: small.height, looks: looks));
 
-Uint8List? _developSync(({Uint8List bytes, FilmLook look, double strength, Geometry geometry, bool dateStamp}) a) =>
-    developJpegSync(a.bytes, a.look, strength: a.strength, geometry: a.geometry, dateStamp: a.dateStamp);
+Uint8List? _developSync(({Uint8List bytes, FilmLook look, double strength, Geometry geometry, bool dateStamp, FrameSpec? frame}) a) =>
+    developJpegSync(a.bytes, a.look,
+        strength: a.strength, geometry: a.geometry, dateStamp: a.dateStamp, frame: a.frame);
 
 /// Full-size export of any photo, off the UI thread. Null if it cannot be decoded.
 Future<Uint8List?> developImage(Uint8List bytes, FilmLook look,
-        {double strength = 1.0, Geometry geometry = Geometry.identity, bool dateStamp = false}) =>
-    compute(_developSync, (bytes: bytes, look: look, strength: strength, geometry: geometry, dateStamp: dateStamp));
+        {double strength = 1.0, Geometry geometry = Geometry.identity, bool dateStamp = false, FrameSpec? frame}) =>
+    compute(_developSync, (bytes: bytes, look: look, strength: strength, geometry: geometry, dateStamp: dateStamp, frame: frame));

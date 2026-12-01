@@ -5,6 +5,7 @@ import '../link/camera_link.dart';
 import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
+import '../look/frames.dart';
 import 'download_log.dart';
 import 'geotag.dart';
 import 'photo_saver.dart';
@@ -25,6 +26,7 @@ class SyncController extends ChangeNotifier {
     this.prefs,
     this.stamp,
     this.geotag,
+    this.frame,
     this.retryDelay = const Duration(seconds: 2),
     this.pausedRetry = const Duration(seconds: 5),
   }) : enabled = prefs?.getBool(_kOn) ?? true;
@@ -51,6 +53,9 @@ class SyncController extends ChangeNotifier {
 
   /// Add the phone's position to photos taken just now (null: no such option).
   final GeotagPref? geotag;
+
+  /// A retro border baked into synced photos (null: no such option).
+  final FramePref? frame;
 
   bool enabled;
 
@@ -289,9 +294,12 @@ class SyncController extends ChangeNotifier {
     Uint8List out = bytes;
     final look = develop && film != null && lookOf != null ? lookOf!(film) : null;
     final dated = stamp?.on ?? false;
-    if (look != null || dated) {
+    // the film it was shot on: the camera's current one (digital photos carry no film in the name)
+    final shotOn = film ?? (link.status.film.isEmpty ? null : link.status.film);
+    final border = frame?.specFor(shotOn, number: frameNumberOf(p.name));
+    if (look != null || dated || border != null) {
       // An undecodable photo (or one with nothing to do) is saved as it came, never lost.
-      out = await developJpeg(bytes, look, dateStamp: dated) ?? bytes;
+      out = await developJpeg(bytes, look, dateStamp: dated, frame: border) ?? bytes;
     }
     if (geotag != null) out = await geotag!.apply(out);
     final base = p.name.replaceAll(RegExp(r'\.jpe?g$', caseSensitive: false), '');

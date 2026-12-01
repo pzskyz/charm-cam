@@ -99,7 +99,8 @@ void main() {
     }
     expect(find.byKey(const Key('match-notes')), findsOneWidget);
     expect(find.textContaining('Suggested settings'), findsOneWidget);
-    await t.scrollUntilVisible(find.byKey(const Key('save-new-preset')), 400, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(find.byKey(const Key('save-new-preset')), 400,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
     await t.tap(find.byKey(const Key('save-new-preset')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));

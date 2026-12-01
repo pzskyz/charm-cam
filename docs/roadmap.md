@@ -46,6 +46,8 @@ the hardware, then merge. Phase A first (it makes everything after it safer), th
 
 | 24 | **One button** | The case has only the shutter: tap = photo (frame taken on press, saved on release, no lag); hold 2 s = flash, 4 s = next film, 6 s = pairing; a hold saves nothing. Develop, mode and Wi-Fi from the app. Film / Wi-Fi buttons off by default. Keep 5V/GND/U0T/U0R/IO0 reachable for USB recovery. | — | firmware 1.9.0 (2026-11-28), flashed over USB; to test before the header pins come off |
 
+| 25 | **Film frames** | Retro borders (app, look/frames.dart): 35mm strip (sprocket holes, edge print, frame numbers), Instant mini / square / wide (card, date or roll note in "pen"), Light-struck edge, Darkroom print (filed carrier, paper margin), Slide mount. Photo editor: Frame chips with a preview, printed into the export. "Film frame" (Camera tab, Gallery): Off / Match the film / always one kind, printed into photos saved from the camera (auto-sync, Wi-Fi), no undo. Seeded per photo. | — | done (2026-12-01) |
+
 Order: 15 → 16 → 17 → 18 → 23 → 19 → 20 → 22 → 21 (small and safe first, the video export last).
 
 Rules that apply to all of them:
