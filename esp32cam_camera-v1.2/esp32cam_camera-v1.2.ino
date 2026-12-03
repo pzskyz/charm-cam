@@ -278,6 +278,7 @@ void setup() {
 #endif
   delay(100);   // LOG goes out through the ROM console: no begin() needed
   LOG.println("\n\nCharm-Cam starting...");
+  otaGuardInit();
   initControls();
   BOOT_STEP(2);            // serial ready
 
@@ -330,7 +331,7 @@ void setup() {
   powerNoteActivity();
 
   LOG.println(wifiOn ? "Ready. Press shutter button to capture."
-                        : "Ready. Wi-Fi is off — press the Wi-Fi button to start the hotspot.");
+                        : "Ready. Wi-Fi is off (the app starts it).");
 }
 
 // ============================================================
@@ -351,4 +352,5 @@ void loop() {
   proLoop();
   batteryLoop();
   powerLoop();
+  otaGuardLoop();
 }

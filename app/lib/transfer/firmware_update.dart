@@ -150,6 +150,11 @@ class FirmwareUpdate extends ChangeNotifier {
       if (link.state == LinkState.disconnected) unawaited(link.autoConnect());
       await Future<void>.delayed(const Duration(seconds: 1));
     }
-    throw 'The camera did not come back with ${bundle.version} (it may still be restarting)';
+    if (link.state == LinkState.connected && link.status.firmware.isNotEmpty) {
+      // The new image did not prove itself and the bootloader went back (otaguard.ino).
+      throw 'The camera came back with ${link.status.firmware}, not ${bundle.version}: it kept its previous firmware';
+    }
+    throw 'The camera did not come back with ${bundle.version} (it may still be restarting). '
+        'If it never does: switch it off and on, it then starts its previous firmware';
   }
 }

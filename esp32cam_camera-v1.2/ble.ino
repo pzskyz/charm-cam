@@ -50,6 +50,7 @@ static volatile unsigned long bleWindowUntil = 0;     // 0 = pairing window clos
 static volatile uint16_t      bleMtu         = 23;
 static volatile bool          bleBondedEvent = false; // set when a bond completes
 static volatile uint32_t      bleTrustedMask = 0;     // bit n = connection handle n is trusted
+static bool                   bleAdvOk = false;       // advertising started (otaguard.ino: the stack works)
 static volatile int           bleKnownBonds  = 0;     // bonds we know about (legitimately created)
 
 // Main-loop state
@@ -486,6 +487,7 @@ void bleInit() {
   adv->setMinInterval(units);
   adv->setMaxInterval(units);
   bool advOk = adv->start();
+  bleAdvOk = advOk;
   if (!advOk) LOG.println("BLE: advertising FAILED to start");
 
 #if BLE_PAIR_AT_BOOT

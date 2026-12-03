@@ -256,6 +256,7 @@ void pollControls() {
 // Release the strapping-pin pull-up before a software restart so the
 // bootloader never samples GPIO12 high.
 void prepareForRestart() {
+  otaBeforeRestart();
   shutdownCamera();
   if (wifiOn) setWifiResume();   // bring the hotspot back after the reboot
 #if FEATURE_BTN_FILM

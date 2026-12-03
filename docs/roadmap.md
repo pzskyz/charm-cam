@@ -48,6 +48,8 @@ the hardware, then merge. Phase A first (it makes everything after it safer), th
 
 | 25 | **Film frames** | Retro borders (app, look/frames.dart): 35mm strip (sprocket holes, edge print, frame numbers), Instant mini / square / wide (card, date or roll note in "pen"), Light-struck edge, Darkroom print (filed carrier, paper margin), Slide mount. Photo editor: Frame chips with a preview, printed into the export. "Film frame" (Camera tab, Gallery): Off / Match the film / always one kind, printed into photos saved from the camera (auto-sync, Wi-Fi), no undo. Seeded per photo. | — | done (2026-12-01) |
 
+| 26 | **OTA rollback** | A new firmware runs on trial: kept once a bonded phone connects (or 5 min with BLE advertising); a reset before that boots the previous one (bootloader rollback, `verifyRollbackLater` + `esp_ota_mark_app_valid_cancel_rollback`). The app says when the camera came back with its old version. | the first OTA after a USB flash to test | firmware 1.9.2 (2026-12-03) |
+
 Order: 15 → 16 → 17 → 18 → 23 → 19 → 20 → 22 → 21 (small and safe first, the video export last).
 
 Rules that apply to all of them:

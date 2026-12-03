@@ -8,9 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Uploader implements FirmwareUploader {
-  _Uploader(this.link, {this.fail = false});
+  _Uploader(this.link, {this.fail = false, this.rolledBack = false});
   final MockCameraLink link;
   final bool fail;
+  final bool rolledBack; // the new firmware did not prove itself: the camera kept the old one
   int bytes = 0;
   @override
   Future<void> upload(Uint8List bin, void Function(double) onProgress) async {
@@ -18,7 +19,7 @@ class _Uploader implements FirmwareUploader {
     bytes = bin.length;
     onProgress(1);
     // The camera reboots into the new firmware.
-    link.debugSetStatus(link.status.copyWith(firmware: '9.9.9'));
+    if (!rolledBack) link.debugSetStatus(link.status.copyWith(firmware: '9.9.9'));
   }
 }
 
@@ -51,6 +52,18 @@ void main() {
     expect(u.phase, FwPhase.done, reason: '${u.error}');
     expect(up.bytes, 1000);
     expect(j.log, ['join', 'leave']);
+  });
+
+  test('a rolled-back update says the camera kept its previous firmware', () async {
+    final link = MockCameraLink(latency: Duration.zero);
+    await link.connect();
+    link.debugSetStatus(link.status.copyWith(firmware: '1.9.1'));
+    final u = FirmwareUpdate(
+        link: link, joiner: _Joiner(), bundle: _fw, uploader: _Uploader(link, rolledBack: true), rebootTimeout: const Duration(seconds: 2));
+    await u.run();
+    expect(u.phase, FwPhase.failed);
+    expect(u.error, contains('kept its previous firmware'));
+    expect(u.error, contains('1.9.1'));
   });
 
   test('a refused upload fails, leaves the hotspot and turns it off', () async {

@@ -181,3 +181,11 @@ request replaces the running one.
 
 The app uses `ds` to notice a new shot, fetches `digital_<ds>.jpg` and saves it to the
 gallery; on connect it lists the photos and fetches those it has not saved yet.
+
+## Rollback after an update (firmware 1.9.2+)
+
+A firmware sent over the air runs **on trial** first. It is kept once a bonded phone has connected
+(the app does that by itself after an update), or after 5 minutes with BLE advertising. Any reset
+before that (a crash, or switching the camera off and on) starts the previous firmware again, so a
+bad update can always be undone without the programming header: switch the camera off and on.
+Firmware flashed over USB is not on trial. Code: `otaguard.ino`, `ota_hook.cpp`.
