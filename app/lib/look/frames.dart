@@ -43,19 +43,34 @@ String filmDisplayName(String? id) {
   return id;
 }
 
+/// Text drawn by Flutter (any script, accents included) as an alpha mask, for the isolate that
+/// cannot use dart:ui. See frame_text.dart.
+@immutable
+class TextMask {
+  const TextMask(this.alpha, this.width, this.height);
+  final Uint8List alpha;
+  final int width, height;
+}
+
 /// What to print around one photo.
 @immutable
 class FrameSpec {
-  const FrameSpec(this.kind, {this.film = '', this.number, this.caption, this.date, this.seed = 1});
+  const FrameSpec(this.kind, {this.film = '', this.number, this.caption, this.date, this.seed = 1, this.captionMask});
   final FrameKind kind;
   final String film; // display name, printed on the strip / mount
   final int? number; // frame number
   final String? caption; // instant cards: the handwritten line (default: the date)
   final DateTime? date;
   final int seed;
+  final TextMask? captionMask; // [caption] rendered by Flutter (when it is not plain ASCII)
 
-  FrameSpec copyWith({DateTime? date, int? seed}) =>
-      FrameSpec(kind, film: film, number: number, caption: caption, date: date ?? this.date, seed: seed ?? this.seed);
+  FrameSpec copyWith({DateTime? date, int? seed, TextMask? captionMask}) => FrameSpec(kind,
+      film: film,
+      number: number,
+      caption: caption,
+      date: date ?? this.date,
+      seed: seed ?? this.seed,
+      captionMask: captionMask ?? this.captionMask);
 }
 
 /// The user's choice for photos saved from the camera: off, the film's own frame, or always one.
@@ -230,6 +245,32 @@ void _text(img.Image dst, String s, {required int x, required int y, required in
   img.compositeImage(dst, t, dstX: center ? x - t.width ~/ 2 : x, dstY: y);
 }
 
+/// A Flutter-rendered [TextMask] in [rgb], [h] px tall (narrower if wider than [maxW]), centred on x.
+void _maskText(img.Image dst, TextMask m, {required int x, required int y, required int h, required int rgb, required int maxW}) {
+  if (m.width == 0 || m.height == 0 || h < 4) return;
+  var scale = h / m.height;
+  if (m.width * scale > maxW) scale = maxW / m.width;
+  final tw = math.max(1, (m.width * scale).round()), th = math.max(1, (m.height * scale).round());
+  final x0 = x - tw ~/ 2, y0 = y + (h - th) ~/ 2;
+  final px = _px(dst);
+  final r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+  for (var ty = 0; ty < th; ty++) {
+    final dy = y0 + ty;
+    if (dy < 0 || dy >= dst.height) continue;
+    final sy = math.min(m.height - 1, (ty / scale).floor());
+    for (var tx = 0; tx < tw; tx++) {
+      final dx = x0 + tx;
+      if (dx < 0 || dx >= dst.width) continue;
+      final a = m.alpha[sy * m.width + math.min(m.width - 1, (tx / scale).floor())];
+      if (a == 0) continue;
+      final i = (dy * dst.width + dx) * 4;
+      px[i] = (px[i] + (r - px[i]) * a ~/ 255);
+      px[i + 1] = (px[i + 1] + (g - px[i + 1]) * a ~/ 255);
+      px[i + 2] = (px[i + 2] + (b - px[i + 2]) * a ~/ 255);
+    }
+  }
+}
+
 String _two(int v) => v.toString().padLeft(2, '0');
 String _dateLine(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
 const _months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -312,8 +353,13 @@ img.Image _instantCard(img.Image src0, FrameSpec f) {
   _paste(out, src, side, top);
   final caption = f.caption ?? (f.date == null ? '' : _dateLine(f.date!));
   if (caption.isNotEmpty) {
-    final th = (bottom * 0.24).round();
-    _text(out, caption, x: out.width ~/ 2, y: top + src.height + (bottom - th) ~/ 2, h: th, rgb: 0x2E3B6E, center: true);
+    final th = (bottom * 0.24).round(), ty = top + src.height + (bottom - th) ~/ 2;
+    final mask = f.caption != null ? f.captionMask : null;
+    if (mask != null) {
+      _maskText(out, mask, x: out.width ~/ 2, y: ty, h: th, rgb: 0x2E3B6E, maxW: (out.width * 0.9).round());
+    } else {
+      _text(out, caption, x: out.width ~/ 2, y: ty, h: th, rgb: 0x2E3B6E, center: true);
+    }
   }
   return out;
 }

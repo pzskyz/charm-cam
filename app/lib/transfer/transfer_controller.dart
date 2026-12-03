@@ -4,6 +4,7 @@ import '../link/camera_link.dart';
 import '../look/date_stamp.dart';
 import '../look/develop.dart';
 import '../look/film_look.dart';
+import '../look/frame_text.dart';
 import '../look/frames.dart';
 import '../store/roll_journal.dart';
 import '../look/contact_sheet.dart';
@@ -173,8 +174,9 @@ class TransferController extends ChangeNotifier {
           final look = develop && lookOf != null && film != null ? lookOf!(film) : null;
           final dated = stamp?.on ?? false;
           final note = journal?.note(p.dir) ?? '';
-          final border = frame?.specFor(film ?? (p.dir.isEmpty && link.status.film.isNotEmpty ? link.status.film : null),
+          var border = frame?.specFor(film ?? (p.dir.isEmpty && link.status.film.isNotEmpty ? link.status.film : null),
               number: frameNumberOf(p.name), caption: note.isEmpty ? null : note);
+          if (border != null) border = await withRenderedCaption(border);
           if (look != null || dated || border != null) {
             // An undecodable photo (or one with nothing to do) is saved as it came, never lost.
             final d = await developJpeg(bytes, look, dateStamp: dated, frame: border);

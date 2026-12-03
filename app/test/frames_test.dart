@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:charm_cam_app/develop/photo_edit_screen.dart';
 import 'package:charm_cam_app/link/mock_camera.dart';
 import 'package:charm_cam_app/look/develop.dart';
+import 'package:charm_cam_app/look/frame_text.dart';
 import 'package:charm_cam_app/look/frames.dart';
 import 'package:charm_cam_app/look/look_store.dart';
 import 'package:charm_cam_app/presets/preset_store.dart';
@@ -160,5 +161,24 @@ void main() {
     final out = img.decodeJpg(saver.saved.single)!;
     expect(out.width / out.height, closeTo(108 / 86, 0.02));
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a Vietnamese caption is drawn by Flutter and printed on the instant card', (t) async {
+    await t.runAsync(() async {
+      const plain = FrameSpec(FrameKind.instantSquare, caption: 'Hanoi');
+      expect(identical(await withRenderedCaption(plain), plain), isTrue); // ASCII: bitmap font
+      final f = await withRenderedCaption(const FrameSpec(FrameKind.instantSquare, caption: 'Đà Lạt mùa đông'));
+      final m = f.captionMask!;
+      expect(m.alpha.any((a) => a > 200), isTrue);
+      final card = applyFrame(_photo(), f);
+      // ink in the thick bottom border
+      var ink = 0;
+      for (var y = card.height - (card.height * 0.2).round(); y < card.height; y++) {
+        for (var x = 0; x < card.width; x++) {
+          if (_lum(card, x, y) < 150) ink++;
+        }
+      }
+      expect(ink, greaterThan(50));
+    });
   });
 }
