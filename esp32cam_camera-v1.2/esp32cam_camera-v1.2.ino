@@ -49,6 +49,7 @@
 #include "actions.h"
 #include "exif.h"
 #include "log.h"
+#include "shutter.h"
 #if FEATURE_SIM
 #include "sim_jpeg.h"
 #endif

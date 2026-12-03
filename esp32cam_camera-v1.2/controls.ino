@@ -125,57 +125,42 @@ ActionResult actionSetFlat(bool on) {
 //   A press during the self-timer count only cancels it.
 //   Developing a roll and switching analog / digital are done from the app.
 
-static unsigned long shutDownAt  = 0;      // 0 = button up
-static uint8_t       shutLevel   = 0;      // 0 tap, 1 flash, 2 film, 3 pairing (already done)
-static bool          shutIgnore  = false;  // this press cancelled the self-timer
+static ShutterFsm shut;   // shutter.h
 
 static void pollShutter(unsigned long now) {
   bool down = digitalRead(SHUTTER_BTN_PIN) == LOW;
-  if (down) {
-    if (shutDownAt == 0) {
-      delay(SHUTTER_CONFIRM_MS);                         // a real press, not a spike
-      if (digitalRead(SHUTTER_BTN_PIN) != LOW) return;
-      shutDownAt = now ? now : 1;
-      shutLevel = 0;
-      shutIgnore = timerActive();
-      if (shutIgnore) { timerCancel(); return; }
-      powerNoteActivity();                               // out of standby: CPU clock, card
-      LOG.println("Shutter down");
-      photoHoldTake();                                   // false: the release falls back to actionCapture
-      return;
-    }
-    if (shutIgnore) return;
-    unsigned long held = now - shutDownAt;
-    uint8_t lvl = held >= HOLD_FILM_MS ? 2 : held >= HOLD_FLASH_MS ? 1 : 0;
-#if FEATURE_BLE
-    if (held >= BLE_PAIR_HOLD_MS) lvl = 3;
-#endif
-    if (lvl > shutLevel) {
-      shutLevel = lvl;
-      if (lvl == 1) { photoHoldDrop(); blinkStatusWarning(1, 40, 0); }
-      else if (lvl == 2) blinkStatusWarning(2, 40, 120);
-#if FEATURE_BLE
-      else if (lvl == 3) blePairOpen();
-#endif
-    }
-    return;
+  if (down && shut.downAt == 0) {
+    delay(SHUTTER_CONFIRM_MS);                           // a real press, not a spike
+    if (digitalRead(SHUTTER_BTN_PIN) != LOW) return;
   }
-
-  if (shutDownAt == 0) return;
-  shutDownAt = 0;
-  if (shutIgnore) return;
-  powerNoteActivity();
-  switch (shutLevel) {
-    case 0:
-      LOG.println("Shutter pressed!");
-      if (photoHeld()) photoHoldSave();
-      else actionCapture();
-      break;
-    case 1: actionSetFlash(!flashEnabled); break;
-    case 2: actionNextFilm(); break;
-    default: break;
+#if FEATURE_BLE
+  const unsigned long pairMs = BLE_PAIR_HOLD_MS;
+#else
+  const unsigned long pairMs = 0;
+#endif
+  uint16_t a = shutterStep(shut, down, now, timerActive(), HOLD_FLASH_MS, HOLD_FILM_MS, pairMs);
+  if (!a) return;
+  if (a & SH_CANCEL_TMR) { timerCancel(); return; }
+  if (a & SH_GRAB) {
+    powerNoteActivity();                                 // out of standby: CPU clock, card
+    LOG.println("Shutter down");
+    photoHoldTake();                                     // false: the release falls back to actionCapture
   }
-  photoHoldDrop();
+  if (a & SH_DROP) photoHoldDrop();
+  if (a & SH_CUE1) blinkStatusWarning(1, 40, 0);
+  if (a & SH_CUE2) blinkStatusWarning(2, 40, 120);
+#if FEATURE_BLE
+  if (a & SH_PAIR) blePairOpen();
+#endif
+  if (a & (SH_SAVE | SH_FLASH | SH_FILM)) powerNoteActivity();
+  if (a & SH_SAVE) {
+    LOG.println("Shutter pressed!");
+    if (photoHeld()) photoHoldSave();
+    else actionCapture();
+  }
+  if (a & SH_FLASH) actionSetFlash(!flashEnabled);
+  if (a & SH_FILM) actionNextFilm();
+  if (a & (SH_SAVE | SH_FLASH | SH_FILM)) photoHoldDrop();
 }
 
 // ---- Film / mode button (GPIO12) -----------------------------
