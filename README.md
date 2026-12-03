@@ -17,6 +17,12 @@ A Wi-Fi enabled point-and-shoot camera built for the AI-Thinker ESP32-CAM.
 
 Charm-Cam turns the ESP32-CAM into a small standalone camera with a built-in web UI, SD card storage, analog film-roll simulation, digital mode, physical shutter support, and OTA firmware updates — designed to feel like a keychain charm you carry around and snap with.
 
+> **Firmware 1.9.3+:** the camera is run from the Android app (`app/`, over Bluetooth LE). The old
+> browser UI described below is off by default (`FEATURE_WEB_UI 0` in `config.h`, saves ~60 KB);
+> the hotspot then serves only what the app needs (`/rolls`, `/list`, `/photo`, `/update`), the
+> live view on port 81 and a short page at `http://192.168.4.1`. Set `FEATURE_WEB_UI 1` to get the
+> browser UI back.
+
 ## Features
 
 - Access Point mode with configurable SSID and password
@@ -56,7 +62,7 @@ Frames captured with Charm-Cam, straight from the SD card with no post-processin
 
 ## App
 
-The whole interface runs on the ESP32-CAM itself — no cloud, no companion app, no internet required. Connect to the camera's Wi-Fi hotspot, open `http://192.168.4.1` in any browser (phone, tablet, laptop), and you get a self-contained film-camera UI styled in amber-on-black.
+*(With `FEATURE_WEB_UI 1` only, see the note at the top.)* The whole interface runs on the ESP32-CAM itself — no cloud, no companion app, no internet required. Connect to the camera's Wi-Fi hotspot, open `http://192.168.4.1` in any browser (phone, tablet, laptop), and you get a self-contained film-camera UI styled in amber-on-black.
 
 <table>
   <tr>

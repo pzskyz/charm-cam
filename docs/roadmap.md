@@ -50,6 +50,8 @@ the hardware, then merge. Phase A first (it makes everything after it safer), th
 
 | 26 | **OTA rollback** | A new firmware runs on trial: kept once a bonded phone connects (or 5 min with BLE advertising); a reset before that boots the previous one (bootloader rollback, `verifyRollbackLater` + `esp_ota_mark_app_valid_cancel_rollback`). The app says when the camera came back with its old version. | the first OTA after a USB flash to test | firmware 1.9.2 (2026-12-03) |
 
+| 27 | **Slimmer firmware** | The old browser UI (html_main.h and its routes) is behind `FEATURE_WEB_UI` (off): the hotspot serves /rolls, /list, /photo, /update, a short page at / and the live view. ~60 KB less flash (484 KB free in the OTA slot). | an OTA + a Wi-Fi transfer to check | firmware 1.9.3 (2026-12-03) |
+
 Order: 15 → 16 → 17 → 18 → 23 → 19 → 20 → 22 → 21 (small and safe first, the video export last).
 
 Rules that apply to all of them:

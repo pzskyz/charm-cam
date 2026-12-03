@@ -100,6 +100,13 @@
 #define WIFI_IDLE_TIMEOUT_MS     300000UL   // phone connected, but no HTTP request for this long -> off (5 min)
 #define WIFI_NOCLIENT_TIMEOUT_MS 120000UL   // nobody connected at all -> off (2 min)
 
+// The old browser UI (html_main.h, ~50 KB: film, roll, settings, gallery on http://192.168.4.1).
+// The app does all of it over BLE, so it is off: the hotspot serves only what the app needs (/rolls,
+// /list, /photo, /update) plus a short page linking the firmware update and the live view.
+#ifndef FEATURE_WEB_UI
+#define FEATURE_WEB_UI 0
+#endif
+
 // Captive portal: DNS answers every name with the camera's IP and unknown
 // hosts are redirected to the UI, so phones offer to "sign in" to the network.
 #ifndef FEATURE_CAPTIVE_PORTAL
@@ -133,7 +140,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.9.2"
+#define FW_VERSION "1.9.3"
 
 // OTA rollback guard (otaguard.ino): a new firmware is kept once a bonded phone has been connected
 // for OTA_CONFIRM_PHONE_MS of uptime, or after OTA_CONFIRM_MS with BLE advertising; a reset before

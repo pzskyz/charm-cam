@@ -52,7 +52,9 @@
 #if FEATURE_SIM
 #include "sim_jpeg.h"
 #endif
+#if FEATURE_WEB_UI
 #include "html_main.h"
+#endif
 #include "html_ota.h"
 
 // ============================================================

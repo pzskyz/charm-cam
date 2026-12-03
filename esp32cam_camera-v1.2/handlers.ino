@@ -3,7 +3,16 @@
 // ============================================================
 
 void handleRoot() {
+#if FEATURE_WEB_UI
   server.send_P(200, "text/html", INDEX_HTML);
+#else
+  // The camera is run from the phone app; the hotspot only serves photos, live view and updates.
+  server.send(200, "text/html",
+    "<!doctype html><meta name=viewport content='width=device-width'><title>Charm-Cam</title>"
+    "<body style='font-family:sans-serif;padding:1em'><h2>Charm-Cam " FW_VERSION "</h2>"
+    "<p>Use the Charm-Cam app.</p><p><a href='/update'>Firmware update</a> &middot; "
+    "<a href='http://192.168.4.1:81/'>Live view</a></p>");
+#endif
 }
 
 void handleUpdatePage() {
@@ -39,6 +48,7 @@ void handleUpdateUpload() {
   delay(0);
 }
 
+#if FEATURE_WEB_UI   // the old browser UI (the app does all of this over BLE)
 void handleCapture() {
   if (!digitalMode) {
     if (rollFilm == "")          { server.send(400, "application/json", "{\"ok\":false,\"error\":\"no_roll\"}");  return; }
@@ -57,6 +67,8 @@ void handleCapture() {
     server.send(500, "application/json", "{\"ok\":false,\"error\":\"capture_failed\"}");
   }
 }
+
+#endif
 
 void handleList() {
   if (!sdCardOK) { server.send(200, "application/json", "[]"); return; }
@@ -106,6 +118,7 @@ void handlePhoto() {
   file.close();
 }
 
+#if FEATURE_WEB_UI   // the old browser UI (the app does all of this over BLE)
 void handleSetRoll() {
   if (digitalMode) { server.send(200, "application/json", "{\"ok\":true,\"digital\":true}"); return; }
   if (!server.hasArg("film")) { server.send(400, "application/json", "{\"ok\":false}"); return; }
@@ -234,6 +247,8 @@ void handleRename() {
   server.send(200, "application/json", "{\"ok\":true,\"newDir\":\"" + safeName + "\"}");
 }
 
+#endif
+
 void handleRolls() {
   if (!sdCardOK) { server.send(200, "application/json", "[]"); return; }
   File root = SD_MMC.open("/photos");
@@ -267,6 +282,7 @@ void handleRolls() {
   server.send(200, "application/json", json);
 }
 
+#if FEATURE_WEB_UI   // the old browser UI (the app does all of this over BLE)
 void handleFilter() {
 #if FEATURE_SIM
   server.send(200, "application/json", "{\"ok\":true}");
@@ -282,6 +298,8 @@ void handleFilter() {
   server.send(200, "application/json", "{\"ok\":true}");
 #endif
 }
+
+#endif
 
 void handleNotFound() {
 #if FEATURE_CAPTIVE_PORTAL
@@ -315,9 +333,12 @@ static void route(const char* uri, HTTPMethod method, WebServer::THandlerFunctio
 
 void registerRoutes() {
   route("/",        handleRoot);
-  route("/capture", handleCapture);
+  // what the app uses over Wi-Fi: rolls, photo lists and photos, firmware updates
   route("/list",    handleList);
   route("/photo",   handlePhoto);
+  route("/rolls",   handleRolls);
+#if FEATURE_WEB_UI
+  route("/capture", handleCapture);
   route("/filter",  handleFilter);
   route("/setroll", handleSetRoll);
   route("/develop", handleDevelop);
@@ -326,7 +347,7 @@ void registerRoutes() {
   route("/settings", HTTP_POST, handleSettingsSave);
   route("/delete", HTTP_POST, handleDelete);
   route("/rename", HTTP_POST, handleRename);
-  route("/rolls",   handleRolls);
+#endif
   route("/update", HTTP_GET, handleUpdatePage);
   server.on("/update", HTTP_POST,
     []() {
