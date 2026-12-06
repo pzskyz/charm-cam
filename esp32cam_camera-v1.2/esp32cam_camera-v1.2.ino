@@ -329,8 +329,8 @@ void setup() {
   LOG.println(">> STEP 5 OK");
 #endif
 
-  // Ready signal — 3x flash blink
-  blinkFlashFast(2, 50, 50);
+  // Ready signal: 2 short red blinks (the flash LED stays dark at power-on)
+  blinkStatusWarning(2, 60, 120);
   powerNoteActivity();
 
   LOG.println(wifiOn ? "Ready. Press shutter button to capture."

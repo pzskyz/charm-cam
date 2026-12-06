@@ -454,7 +454,7 @@ With the ESP32-CAM out of the baseboard, follow the diagram in [Wiring](#wiring)
 
 1. Charge the battery via the USB-C port until the charging LED indicates full.
 2. Flip the slide switch to **ON**.
-3. Watch for the flash LED to blink the boot sequence (1× → 2× → 3× → 4× → 5× → 6×, then 3 fast blinks = ready).
+3. Watch for 2 short red blinks = ready (the flash LED stays dark at power-on). For a step-by-step boot trace set `BOOT_STEP_BLINK` to `1` (the flash LED then blinks 1× → 6× through the boot).
 4. Connect to the `Charm-Cam` Wi-Fi, open the UI, take your first shot.
 
 Congratulations — you've built a Charm-Cam.

@@ -40,6 +40,10 @@ bool sdMount() {
     }
     SD_MMC.end();
   }
+  // GPIO4 is the card's DAT1 as well as the flash LED: the driver can leave it floating or pulled up
+  // (a faint glow or a flicker on every mount, also on each wake from standby). Drive it low again.
+  pinMode(LED_FLASH_PIN, OUTPUT);
+  digitalWrite(LED_FLASH_PIN, LOW);
   if (!mounted) {
     LOG.println("SD Card mount failed");
     return false;

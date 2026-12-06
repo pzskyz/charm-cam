@@ -32,6 +32,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // flutter_reactive_ble: when the camera powers off while a notification stream is open (camera
+        // log, photo transfer), unsubscribing after the link dropped raises "Disconnected ... status 8"
+        // with no subscriber left; RxJava's default handler then kills the app. The Dart side already
+        // sees the disconnect, so log those and carry on.
+        io.reactivex.plugins.RxJavaPlugins.setErrorHandler { e ->
+            if (e is io.reactivex.exceptions.UndeliverableException) {
+                android.util.Log.w("charmcam", "BLE error after the stream was closed: ${e.cause}")
+            } else {
+                Thread.currentThread().uncaughtExceptionHandler?.uncaughtException(Thread.currentThread(), e)
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "charmcam/wifi")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

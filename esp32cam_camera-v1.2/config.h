@@ -140,7 +140,7 @@
 #endif
 // Firmware version, reported in the BLE status (`fw`). Bump it for every firmware change the app
 // should offer as an update: tools/bundle_firmware.sh copies the build and this version into the app.
-#define FW_VERSION "1.9.3"
+#define FW_VERSION "1.9.4"
 
 // OTA rollback guard (otaguard.ino): a new firmware is kept once a bonded phone has been connected
 // for OTA_CONFIRM_PHONE_MS of uptime, or after OTA_CONFIRM_MS with BLE advertising; a reset before
